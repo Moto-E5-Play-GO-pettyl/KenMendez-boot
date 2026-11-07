@@ -1,0 +1,31 @@
+name: Compilar Kernel 32-bit Motorola E5 Play (Droidspaces)
+
+on:
+  workflow_dispatch:
+
+jobs:
+_build:
+    runs-on: ubuntu-20.04
+
+    steps:
+    - name: Checkout del repositorio
+      uses: actions/checkout@v3
+
+    - name: Instalar dependencias de compilación 32-bit
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y build-essential bc bison flex libssl-dev libncurses5-dev libncursesw5-dev libsqlite3-dev gcc-arm-linux-gnueabi
+
+    - name: Compilar Kernel ARM de 32 bits
+      run: |
+        export ARCH=arm
+        export CROSS_COMPILE=arm-linux-gnueabi-
+        make anyon_defconfig
+        make -j$(nproc)
+
+    - name: Subir zImage compilado
+      uses: actions/upload-artifact@v3
+      with:
+        name: Kernel-32bit-Droidspaces-E5Play
+        path: arch/arm/boot/zImage
+        
