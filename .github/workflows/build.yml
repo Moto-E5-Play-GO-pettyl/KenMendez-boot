@@ -1,31 +1,192 @@
-name: Compilar Kernel 32-bit Motorola E5 Play (Droidspaces)
+name: Build TTL boot images (pettyl)
 
 on:
   workflow_dispatch:
 
+permissions:
+  contents: write
+
+concurrency:
+  group: ttl-boot-images
+  cancel-in-progress: false
+
+env:
+  KENKERNEL_TAG: v1.0.3-KenKernel
+  KENKERNEL_REPO: https://github.com/Ken-perez/KenKernel.git
+  TOOLCHAIN_NAME: arm-eabi-4.8
+  TOOLCHAIN_URL: https://github.com/omnirom/android_prebuilts_gcc_linux-x86_arm_arm-eabi-4.8/archive/26e93f6af47f7bd3a9beb5c102a5f45e19bfa38a.tar.gz
+  TOOLCHAIN_SHA256: a59c61f9fff43a977397ad41effd9065bbf39db8dcf19c6364e2ee4e2baf4d2c
+  TOOLCHAIN_ARCHIVE_DIR: android_prebuilts_gcc_linux-x86_arm_arm-eabi-4.8-26e93f6af47f7bd3a9beb5c102a5f45e19bfa38a
+  STOCK_BOOT_SHA256: a776a545069435fe1564395d643e5a252e4d11c0f40ee2428869b12b39ea182a
+  RELEASE_TAG: v1.0.0-ttl-rc1
+
 jobs:
-_build:
-    runs-on: ubuntu-20.04
-
+  build-and-prerelease:
+    name: Compile KenKernel and stock+HL, repack boot.img, publish prerelease
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
     steps:
-    - name: Checkout del repositorio
-      uses: actions/checkout@v3
+      - name: Checkout Moto-boot (stock boot.img and tools)
+        uses: actions/checkout@v4
 
-    - name: Instalar dependencias de compilación 32-bit
-      run: |
-        sudo apt-get update
-        sudo apt-get install -y build-essential bc bison flex libssl-dev libncurses5-dev libncursesw5-dev libsqlite3-dev gcc-arm-linux-gnueabi
+      - name: Verify stock boot.img
+        run: echo "$STOCK_BOOT_SHA256  boot.img" | sha256sum -c -
 
-    - name: Compilar Kernel ARM de 32 bits
-      run: |
-        export ARCH=arm
-        export CROSS_COMPILE=arm-linux-gnueabi-
-        make anyon_defconfig
-        make -j$(nproc)
+      - name: Clone KenKernel source at pinned tag
+        run: git clone --depth=1 --branch "$KENKERNEL_TAG" "$KENKERNEL_REPO" kernel-src
 
-    - name: Subir zImage compilado
-      uses: actions/upload-artifact@v3
-      with:
-        name: Kernel-32bit-Droidspaces-E5Play
-        path: arch/arm/boot/zImage
-        
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends bc bison build-essential ca-certificates cpio curl flex libelf-dev libncurses-dev libssl-dev perl python3 rsync unzip wget xz-utils zip
+
+      - name: Cache ARM toolchain
+        id: cache-toolchain
+        uses: actions/cache@v4
+        with:
+          path: ~/toolchains/arm-eabi-4.8
+          key: ${{ runner.os }}-${{ env.TOOLCHAIN_NAME }}-${{ env.TOOLCHAIN_SHA256 }}
+
+      - name: Download AOSP GCC 4.8 toolchain (arm-eabi)
+        if: steps.cache-toolchain.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p "$HOME/toolchains"
+          curl -fL --retry 3 --retry-delay 5 -o /tmp/arm-eabi-4.8.tar.gz "$TOOLCHAIN_URL"
+          echo "$TOOLCHAIN_SHA256  /tmp/arm-eabi-4.8.tar.gz" | sha256sum -c -
+          tar -xzf /tmp/arm-eabi-4.8.tar.gz -C "$HOME/toolchains"
+          mv "$HOME/toolchains/$TOOLCHAIN_ARCHIVE_DIR" "$HOME/toolchains/$TOOLCHAIN_NAME"
+          rm -f /tmp/arm-eabi-4.8.tar.gz
+
+      - name: Extract stock kernel and embedded stock config
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts
+          python3 tools/repack_boot.py extract-kernel boot.img artifacts/stock-original-zImage
+          kernel-src/scripts/extract-ikconfig artifacts/stock-original-zImage > artifacts/stock-original.config
+          grep -q '^# CONFIG_NETFILTER_XT_TARGET_HL is not set$' artifacts/stock-original.config
+          grep -q '^CONFIG_IKCONFIG=y$' artifacts/stock-original.config
+          grep -q '^CONFIG_MODVERSIONS=y$' artifacts/stock-original.config
+          grep -q '^CONFIG_LOCALVERSION="-perf"$' artifacts/stock-original.config
+          test "$(wc -l < artifacts/stock-original.config)" -gt 4000
+          echo "Stock config lines: $(wc -l < artifacts/stock-original.config)"
+
+      - name: Build KenKernel (HL=y) with AOSP GCC 4.8
+        run: |
+          set -euo pipefail
+          export CROSS_COMPILE="$HOME/toolchains/$TOOLCHAIN_NAME/bin/arm-eabi-"
+          export PATH="$(dirname "$CROSS_COMPILE"):$PATH"
+          "${CROSS_COMPILE}gcc" --version | head -n 1
+          (cd kernel-src && ./kenkernel/scripts/build-kenkernel.sh)
+          cp kernel-src/out/arch/arm/boot/zImage artifacts/kenkernel-zImage
+          kernel-src/scripts/extract-ikconfig artifacts/kenkernel-zImage > artifacts/kenkernel.config
+          grep -q '^CONFIG_NETFILTER_XT_TARGET_HL=y$' artifacts/kenkernel.config
+          test -f kernel-src/out/net/netfilter/xt_HL.o
+          grep -q '^CONFIG_KENKERNEL_LIVE=y$' artifacts/kenkernel.config
+          grep -q '^CONFIG_LOCALVERSION="-KenKernel"$' artifacts/kenkernel.config
+          grep -a -q 'Linux version 3.18.71-KenKernel' kernel-src/out/arch/arm/boot/Image
+          grep -a -q 'gcc version 4.8 (GCC)' kernel-src/out/arch/arm/boot/Image
+
+      - name: Build stock-aligned kernel with only HL=y added
+        run: |
+          set -euo pipefail
+          export CROSS_COMPILE="$HOME/toolchains/$TOOLCHAIN_NAME/bin/arm-eabi-"
+          export PATH="$(dirname "$CROSS_COMPILE"):$PATH"
+          sed -e 's/^# CONFIG_NETFILTER_XT_TARGET_HL is not set$/CONFIG_NETFILTER_XT_TARGET_HL=y/' -e 's/^CONFIG_LOCALVERSION="-perf"$/CONFIG_LOCALVERSION="-stock-ttl"/' -e 's/^CONFIG_LOCALVERSION_AUTO=y$/# CONFIG_LOCALVERSION_AUTO is not set/' artifacts/stock-original.config > kernel-src/arch/arm/configs/pettyl_stock_ttl_defconfig
+          echo '# CONFIG_KENKERNEL_LIVE is not set' >> kernel-src/arch/arm/configs/pettyl_stock_ttl_defconfig
+          cp kernel-src/arch/arm/configs/pettyl_stock_ttl_defconfig artifacts/pettyl_stock_ttl_defconfig
+          cd kernel-src
+          export KBUILD_BUILD_USER=kenkernel
+          export KBUILD_BUILD_HOST=github-actions
+          export KBUILD_BUILD_TIMESTAMP="2026-12-26 12:00:00 UTC"
+          export KBUILD_BUILD_VERSION=1
+          make O=out-stock ARCH=arm CC="${CROSS_COMPILE}gcc" pettyl_stock_ttl_defconfig
+          make O=out-stock ARCH=arm CC="${CROSS_COMPILE}gcc" -j"$(nproc)" zImage
+          cd ..
+          cp kernel-src/out-stock/arch/arm/boot/zImage artifacts/stock-ttl-zImage
+          kernel-src/scripts/extract-ikconfig artifacts/stock-ttl-zImage > artifacts/stock-ttl.config
+          grep -q '^CONFIG_NETFILTER_XT_TARGET_HL=y$' artifacts/stock-ttl.config
+          test -f kernel-src/out-stock/net/netfilter/xt_HL.o
+          grep -q '^# CONFIG_KENKERNEL_LIVE is not set$' artifacts/stock-ttl.config
+          grep -q '^CONFIG_LOCALVERSION="-stock-ttl"$' artifacts/stock-ttl.config
+          grep -q '^CONFIG_IKCONFIG=y$' artifacts/stock-ttl.config
+          grep -q '^CONFIG_MODVERSIONS=y$' artifacts/stock-ttl.config
+          grep -a -q 'Linux version 3.18.71-stock-ttl' kernel-src/out-stock/arch/arm/boot/Image
+          grep -a -q 'gcc version 4.8 (GCC)' kernel-src/out-stock/arch/arm/boot/Image
+
+      - name: Repack boot images preserving stock header, cmdline, ramdisk and DTB
+        run: |
+          set -euo pipefail
+          python3 tools/repack_boot.py repack boot.img artifacts/kenkernel-zImage artifacts/boot-kenkernel-ttl.img
+          python3 tools/repack_boot.py repack boot.img artifacts/stock-ttl-zImage artifacts/boot-stock-ttl.img
+          cp boot.img artifacts/boot-stock-original.img
+          python3 tools/repack_boot.py inspect artifacts/boot-kenkernel-ttl.img > artifacts/boot-kenkernel-ttl.layout.json
+          python3 tools/repack_boot.py inspect artifacts/boot-stock-ttl.img > artifacts/boot-stock-ttl.layout.json
+
+      - name: Assemble release assets and SHA256SUMS
+        run: |
+          set -euo pipefail
+          mkdir -p release
+          cp artifacts/boot-kenkernel-ttl.img release/
+          cp artifacts/boot-stock-ttl.img release/
+          cp artifacts/boot-stock-original.img release/
+          cp artifacts/boot-kenkernel-ttl.layout.json release/
+          cp artifacts/boot-stock-ttl.layout.json release/
+          cp artifacts/stock-original.config release/stock-original.config
+          cp artifacts/stock-ttl.config release/stock-ttl.config
+          cp artifacts/pettyl_stock_ttl_defconfig release/pettyl_stock_ttl_defconfig
+          cp artifacts/kenkernel.config release/kenkernel.config
+          cp docs/README-TTL.es.md release/README-TTL.es.md
+          set +e
+          diff -u artifacts/stock-original.config artifacts/stock-ttl.config > release/config-diff-stock-vs-stock-ttl.txt
+          rc1=$?
+          diff -u artifacts/stock-original.config artifacts/kenkernel.config > release/config-diff-stock-vs-kenkernel.txt
+          rc2=$?
+          set -e
+          if [ "$rc1" -ne 1 ] || [ "$rc2" -ne 1 ]; then
+            echo "Unexpected diff result: stock-ttl=$rc1 kenkernel=$rc2" >&2
+            exit 1
+          fi
+          {
+            echo "TTL fix para Motorola Moto E5 Play Go (pettyl / XT1920-19, ROM OPGS28.54-53-8-20)"
+            echo "Release: $RELEASE_TAG"
+            echo "Fecha UTC: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            echo "Moto-boot commit: $GITHUB_SHA"
+            echo "KenKernel tag: $KENKERNEL_TAG"
+            echo "KenKernel commit: $(git -C kernel-src rev-parse HEAD)"
+            echo "Toolchain: $TOOLCHAIN_NAME (tarball SHA256 $TOOLCHAIN_SHA256)"
+            "$HOME/toolchains/$TOOLCHAIN_NAME/bin/arm-eabi-gcc" --version | head -n 1
+            echo "Stock boot.img SHA256: $STOCK_BOOT_SHA256"
+            echo
+            echo "=== Cambios de configuracion del kernel stock+HL respecto al stock ==="
+            cat release/config-diff-stock-vs-stock-ttl.txt
+          } > release/build-info.txt
+          cd release
+          mapfile -t files < <(find . -maxdepth 1 -type f ! -name SHA256SUMS -printf '%f\n' | sort)
+          sha256sum "${files[@]}" > SHA256SUMS
+          sha256sum -c SHA256SUMS
+          echo
+          cat SHA256SUMS
+
+      - name: Upload workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: pettyl-ttl-rc1
+          path: release/*
+          if-no-files-found: error
+          retention-days: 30
+          compression-level: 6
+
+      - name: Publish or update GitHub prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          TITLE="TTL fix pettyl (RC1): KenKernel y stock+HL"
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" release/* --clobber
+            gh release edit "$RELEASE_TAG" --title "$TITLE" --notes-file docs/RELEASE_NOTES-TTL-rc1.es.md
+          else
+            gh release create "$RELEASE_TAG" release/* --target "$GITHUB_SHA" --title "$TITLE" --notes-file docs/RELEASE_NOTES-TTL-rc1.es.md --prerelease
+          fi
+          gh release view "$RELEASE_TAG" --json tagName,isPrerelease,url,assets --jq '{tag: .tagName, prerelease: .isPrerelease, url: .url, assets: [.assets[].name]}'
