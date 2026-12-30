@@ -10,8 +10,9 @@ Release **preliminar (RC3)** con imágenes `boot` de 16 MiB para el kernel Linux
 | `boot-kenkernel-ttl.img` | `3.18.71-KenKernel` (con opciones Droidspaces) | No | Kernel personalizado completo sin root integrado |
 | `boot-stock-original.img` | Stock original sin modificar | No | Restauración de emergencia |
 
-> **Advertencia importante**
-> - Las imágenes de la RC3 **no se han probado todavía en un teléfono físico**; se compilan y verifican en GitHub Actions. La RC1 y la RC2 del TTL fix sí fueron probadas por el usuario y funcionaron.
+> **Estado en dispositivo real**
+> - La RC3 fue flasheada y probada en un **Motorola Moto E5 Play Go f?sico** el 30/12/2026: el kernel arranca correctamente y **Droidspaces v7.6.0 funciona con contenedores en modo Privilegiado**.
+> - El **TTL fix de VirtualAP** ya qued? validado en hardware real con las RC1 y RC2, y sigue integrado en la RC3 con `CONFIG_NETFILTER_XT_TARGET_HL=y`.
 > - Requieren **bootloader desbloqueado** (para flashear un kernel sin firma de Motorola). El desbloqueo borra los datos del teléfono.
 > - Flashear un kernel personalizado o una imagen con Magisk puede causar **bootloop** o romper componentes del fabricante (Wi-Fi, cámara, etc.). Conserva `boot-stock-original.img` y una copia de tu partición `boot` antes de flashear.
 > - La ROM, los datos de usuario y la partición `system` no se tocan; solo se reemplaza la partición `boot`.
