@@ -1,0 +1,65 @@
+# Opciones de kernel para Droidspaces v7.6.0 sobre Linux 3.18 (non-GKI).
+# Basado en Documentation/Kernel-Configuration.md de ravindu644/Droidspaces-OSS.
+# Se fusiona en las defconfigs de stock-ttl y KenKernel (pettyl, 3.18.71).
+
+# IPC (necesario para CONFIG_IPC_NS)
+CONFIG_SYSVIPC=y
+CONFIG_POSIX_MQUEUE=y
+
+# Namespaces
+# NAMESPACES, NET_NS y el namespace de montaje ya vienen activos en stock.
+CONFIG_PID_NS=y
+CONFIG_UTS_NS=y
+CONFIG_IPC_NS=y
+CONFIG_USER_NS=y
+
+# Cgroups
+# CGROUPS, CGROUP_SCHED, FAIR_GROUP_SCHED, CGROUP_FREEZER, MEMCG, MEMCG_SWAP,
+# MEMCG_SWAP_ENABLED y CGROUP_CPUACCT ya vienen activos en stock.
+CONFIG_CGROUP_DEVICE=y
+CONFIG_CGROUP_NET_PRIO=y
+CONFIG_CFS_BANDWIDTH=y
+CONFIG_CPUSETS=y
+# CONFIG_CGROUP_PIDS no existe en 3.18: no hay limite de procesos (--pids-limit).
+
+# Acceso a hardware y modo volatile
+CONFIG_DEVTMPFS=y
+CONFIG_OVERLAY_FS=y
+# TMPFS_POSIX_ACL y TMPFS_XATTR ya vienen activos en stock.
+
+# Carga de firmware
+# FW_LOADER y FW_LOADER_USER_HELPER ya vienen activos en stock.
+# FW_LOADER_COMPRESS no existe en 3.18.
+
+# Red: aislamiento y NAT
+# NET_NS, BRIDGE, BRIDGE_NETFILTER, NETFILTER_ADVANCED, NF_CONNTRACK,
+# IP_NF_IPTABLES, IP_NF_FILTER, NF_NAT, IP_NF_TARGET_MASQUERADE,
+# NETFILTER_XT_TARGET_TCPMSS, IP_ADVANCED_ROUTER, IP_MULTIPLE_TABLES,
+# NF_CONNTRACK_IPV4, NF_NAT_IPV4, IP_NF_NAT, NETFILTER_XT_TARGET_REDIRECT,
+# IPV6, IPV6_MULTIPLE_TABLES, IP6_NF_IPTABLES, IP6_NF_FILTER, IP6_NF_MANGLE,
+# NF_CONNTRACK_IPV6 y NF_CT_NETLINK ya vienen activos en stock.
+# En 3.18 no existen NETFILTER_XT_TARGET_MASQUERADE (se usa la opcion IPv4
+# IP_NF_TARGET_MASQUERADE), NF_CONNTRACK_NETLINK (es NF_CT_NETLINK) ni
+# NF_NAT_REDIRECT (es NETFILTER_XT_TARGET_REDIRECT).
+CONFIG_VETH=y
+CONFIG_MACVLAN=y
+CONFIG_NF_TABLES=y
+CONFIG_NETFILTER_XT_MATCH_ADDRTYPE=y
+CONFIG_IP6_NF_NAT=y
+CONFIG_IP6_NF_TARGET_MASQUERADE=y
+CONFIG_NF_NAT_IPV6=y
+
+# Firewall opcional (UFW / Fail2Ban)
+# NETFILTER_XT_MATCH_OWNER no se activa: CONFIG_NETFILTER_XT_MATCH_QTAGUID=y
+# (estadisticas de trafico de Android) depende de que OWNER quede desactivado.
+CONFIG_NETFILTER_XT_MATCH_RECENT=y
+CONFIG_IP_SET=y
+CONFIG_IP_SET_HASH_IP=y
+CONFIG_IP_SET_HASH_NET=y
+CONFIG_NETFILTER_XT_SET=y
+
+# Droidspaces lo exige para que los contenedores tengan red. En kernels
+# Android 3.18 esta opcion restringe los sockets a los grupos aid_inet,
+# aid_net_raw y aid_net_admin; desactivarla quita esa capa extra de control
+# (ver la nota de seguridad en docs/DROIDSPACES.es.md).
+# CONFIG_ANDROID_PARANOID_NETWORK is not set

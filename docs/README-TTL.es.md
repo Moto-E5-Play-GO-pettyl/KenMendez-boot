@@ -1,56 +1,36 @@
-# TTL fix para VirtualAP en Motorola Moto E5 Play Go (`pettyl` / `XT1920-19`)
+# TTL fix + soporte Droidspaces para Motorola Moto E5 Play Go (`pettyl` / `XT1920-19`)
 
-Release **preliminar (RC2)** con imágenes `boot` para la ROM stock `OPGS28.54-53-8-20` (Android 8.1, kernel Linux 3.18.71):
+Release **preliminar (RC3)** con imágenes `boot` de 16 MiB para el kernel Linux 3.18.71 (ARM 32-bit, Android 10 / LineageOS 17.1):
 
 | Imagen | Kernel incluido | Root | Uso recomendado |
 | --- | --- | --- | --- |
-| `boot-stock-ttl.img` | `3.18.71-stock-ttl` (config stock + `CONFIG_NETFILTER_XT_TARGET_HL=y`) | No | Cambio mínimo sobre el kernel stock; ideal si ya tienes root por otro medio |
-| `boot-stock-ttl-magisk30.7.img` | `3.18.71-stock-ttl` | **Sí, Magisk v30.7 integrado** | **Recomendada** si quieres TTL fix + root en una sola imagen |
-| `boot-kenkernel-ttl-magisk30.7.img` | `3.18.71-KenKernel` (KenKernel v1.0.3 + `HL=y`) | **Sí, Magisk v30.7 integrado** | TTL fix + root + extras de KenKernel |
-| `boot-kenkernel-ttl.img` | `3.18.71-KenKernel` | No | Kernel personalizado completo sin root integrado |
+| `boot-stock-ttl.img` | `3.18.71-stock-ttl` (config stock + `HL=y` + opciones Droidspaces) | No | Cambio mínimo sobre el kernel stock; ideal si ya tienes root por otro medio |
+| `boot-stock-ttl-magisk30.7.img` | `3.18.71-stock-ttl` (con opciones Droidspaces) | **Sí, Magisk v30.7 integrado** | **Recomendada** para TTL fix + root + Droidspaces en una sola imagen |
+| `boot-kenkernel-ttl-magisk30.7.img` | `3.18.71-KenKernel` (KenKernel v1.0.3 + `HL=y` + opciones Droidspaces) | **Sí, Magisk v30.7 integrado** | TTL fix + root + Droidspaces + extras de KenKernel |
+| `boot-kenkernel-ttl.img` | `3.18.71-KenKernel` (con opciones Droidspaces) | No | Kernel personalizado completo sin root integrado |
 | `boot-stock-original.img` | Stock original sin modificar | No | Restauración de emergencia |
 
 > **Advertencia importante**
-> - Estas imágenes **no se han probado en un teléfono físico**; se compilaron y verificaron en GitHub Actions. La RC1 del TTL fix sí fue probada por el usuario y funcionó.
+> - Las imágenes de la RC3 **no se han probado todavía en un teléfono físico**; se compilan y verifican en GitHub Actions. La RC1 y la RC2 del TTL fix sí fueron probadas por el usuario y funcionaron.
 > - Requieren **bootloader desbloqueado** (para flashear un kernel sin firma de Motorola). El desbloqueo borra los datos del teléfono.
 > - Flashear un kernel personalizado o una imagen con Magisk puede causar **bootloop** o romper componentes del fabricante (Wi-Fi, cámara, etc.). Conserva `boot-stock-original.img` y una copia de tu partición `boot` antes de flashear.
 > - La ROM, los datos de usuario y la partición `system` no se tocan; solo se reemplaza la partición `boot`.
+> - La RC3 desactiva `CONFIG_ANDROID_PARANOID_NETWORK` siguiendo la guía de Droidspaces; lee la nota de seguridad en `RELEASE_NOTES-TTL-rc3.es.md` y en `DROIDSPACES.es.md`.
 
-## Cambios en la RC2
+## Novedades de la RC3
 
-### 1. Versión del kernel visible en Ajustes
+- **Kernel compatible con Droidspaces v7.6.0**: se añadieron a `stock-ttl` y `KenKernel` las opciones de la guía oficial para kernels non-GKI que existen en Linux 3.18 (`SYSVIPC`, `POSIX_MQUEUE`, `PID_NS`, `UTS_NS`, `IPC_NS`, `USER_NS`, `CGROUP_DEVICE`, `CGROUP_NET_PRIO`, `CFS_BANDWIDTH`, `CPUSETS`, `DEVTMPFS`, `OVERLAY_FS`, `VETH`, `MACVLAN`, `NF_TABLES`, `NETFILTER_XT_MATCH_ADDRTYPE`, `IP6_NF_NAT`, `IP6_NF_TARGET_MASQUERADE`, `NF_NAT_IPV6` y soporte opcional de firewall), y se desactivó `CONFIG_ANDROID_PARANOID_NETWORK`.
+- **Parche `xt_qtaguid` adaptado a 3.18**: evita un kernel panic al leer `/proc/net/xt_qtaguid/iface_stat_fmt` cuando Droidspaces crea y destruye interfaces `veth`. El parche de cgroup v2 que también publica Droidspaces no aplica porque 3.18 no tiene cgroup v2.
+- **Se mantiene todo lo de la RC2**: TTL fix de VirtualAP (`CONFIG_NETFILTER_XT_TARGET_HL=y`), versión del kernel visible en Ajustes, sin sufijo `+`, y Magisk v30.7 integrado en las imágenes `*-magisk30.7.img`.
+- **Limitaciones esperadas en 3.18**: no hay `CONFIG_CGROUP_PIDS` (sin `--pids-limit`), ni `FW_LOADER_COMPRESS`, ni cgroup v2/cgroup namespace/nueva API de montaje; por tanto no hay contenedores unprivilegiados ni `systemd` 258+, y `droidspaces check` muestra en amarillo Cgroup v2, Cgroup namespace, New mount API y Process limit support. Usa Alpine/Artix/Gentoo con OpenRC o Debian/Ubuntu con systemd ≤ 257.
 
-En la RC1, Ajustes mostraba **“Versión del kernel: No disponible”** aunque el kernel funcionaba. El motivo era el formato de la fecha de compilación: al usar `2026-12-26 12:00:00 UTC`, el kernel embebía una cadena que Android 10/LineageOS no reconoce en su expresión regular de `uname.version` (espera un día de la semana, por ejemplo `Sat Dec 26 ...`).
+Guía práctica de Droidspaces en este teléfono: [`DROIDSPACES.es.md`](DROIDSPACES.es.md). Detalles completos de la release: [`RELEASE_NOTES-TTL-rc3.es.md`](RELEASE_NOTES-TTL-rc3.es.md).
 
-En la RC2 ambos kernels se compilan con:
+## Cambios de la RC2 (histórico)
 
-```text
-KBUILD_BUILD_TIMESTAMP="Sat Dec 26 12:00:00 UTC 2026"
-```
-
-Resultado esperado en `/proc/version`:
-
-```text
-Linux version 3.18.71-stock-ttl (kenkernel@github-actions) (gcc version 4.8 (GCC) ) #1 SMP PREEMPT Sat Dec 26 12:00:00 UTC 2026
-Linux version 3.18.71-KenKernel (kenkernel@github-actions) (gcc version 4.8 (GCC) ) #1 SMP PREEMPT Sat Dec 26 12:00:00 UTC 2026
-```
-
-Además, en `stock-ttl` se eliminó el sufijo `+` (`3.18.71-stock-ttl+` → `3.18.71-stock-ttl`). El workflow valida con `tools/check_kernel_version.py` que la cadena finaliza con `#1 SMP PREEMPT Sat Dec 26 12:00:00 UTC 2026` y que encaja con el regex que usa Android 10 para mostrar la versión.
-
-### 2. Imágenes TTL con root Magisk v30.7 integrado
-
-Las imágenes `boot-*-magisk30.7.img` parten de las imágenes TTL de esta misma release y llevan **Magisk v30.7 oficial preintegrado en el ramdisk**:
-
-- Se descarga y verifica el APK oficial `Magisk-v30.7.apk` (SHA-256 `e0d32d2123532860f97123d927b1bb86c4e08e6fd8a48bfc6b5bee0afae9ebd5`) desde el release oficial de `topjohnwu/Magisk`.
-- Se extraen del APK los binarios ARM `libmagiskboot.so`, `libmagiskinit.so`, `libmagisk.so`, `libinit-ld.so` y `assets/stub.apk`, y se ejecuta `magiskboot` en GitHub Actions mediante `qemu-arm-static`.
-- Se replican los pasos de `scripts/boot_patch.sh` de Magisk v30.7:
-  - `unpack` de la boot image TTL.
-  - Parcheo del ramdisk: `init` → `magiskinit`, `overlay.d/sbin/magisk.xz`, `stub.xz`, `init-ld.xz`, backup en `.backup/` y configuración `.backup/.magisk`.
-  - `repack` con `magiskboot`, conservando el kernel original (no se aplica ningún parche binario al kernel) y el DTB/QCDT.
-  - Relleno final con `0xFF` hasta los 16 MiB de la partición.
-- Configuración usada: `KEEPVERITY=true`, `KEEPFORCEENCRYPT=true`, `RECOVERYMODE=false`, `VENDORBOOT=false` y `SHA1` de la boot image TTL original. No se modifica `fstab` ni el cifrado de `/data`.
-- En la cabecera solo cambian `ramdisk_size` y el checksum `id` de AOSP; el kernel, la cmdline, las direcciones de carga, el `dt_size` y el DTB/QCDT quedan idénticos a la imagen TTL de referencia.
-- El script `tools/patch_magisk.py` verifica al final que `init` es `magiskinit`, que los `.xz` descomprimen a los binarios exactos del APK, que `.backup/.magisk` tiene la configuración y el `SHA1` esperados, que `magiskboot cpio test` detecta el ramdisk como parcheado por Magisk, y que kernel y DTB/QCDT no cambiaron.
+- **Versión del kernel visible en Ajustes**: ambos kernels se compilan con `KBUILD_BUILD_TIMESTAMP="Sat Dec 26 12:00:00 UTC 2026"` para que `/proc/version` incluya el día de la semana que espera Android 10/LineageOS y Ajustes muestre la versión.
+- **Sin sufijo `+`**: `stock-ttl` muestra `3.18.71-stock-ttl` y KenKernel `3.18.71-KenKernel`.
+- **Magisk v30.7 integrado en el ramdisk**: las imágenes `boot-*-magisk30.7.img` llevan el root oficial preintegrado.
 
 ## Qué cambia exactamente respecto al stock
 
@@ -61,21 +41,24 @@ Todas las imágenes se empaquetaron a partir del `boot.img` stock de `pettyl` (`
 - El kernel se sustituye por el `zImage` compilado con **AOSP GCC 4.8 (`arm-eabi-`)**, el mismo compilador del kernel stock.
 - El área final de firma Motorola del stock (inválida al cambiar el kernel/ramdisk) se reemplaza por relleno `0xFF` hasta los mismos 16 MiB de la partición.
 - El kernel resultante lleva **`CONFIG_NETFILTER_XT_TARGET_HL=y` integrado (built-in)**, lo que habilita los targets `TTL` (IPv4) y `HL` (IPv6) en la tabla `mangle` para el fallback de iptables de VirtualAP. En Linux 3.18 no hay eBPF/TC (`CONFIG_BPF_SYSCALL`, `CONFIG_NET_SCH_INGRESS` y `CONFIG_NET_CLS_BPF` no están activados), así que esta es la vía necesaria.
+- Sobre esa base se añade el fragmento **`droidspaces.fragment`** (opciones de Droidspaces para 3.18) y se aplica el parche **`0001-xt_qtaguid-avoid-dev_get_stats.patch`** al árbol antes de compilar.
 
 ### Kernel `stock-ttl`
 
-- La defconfig se genera a partir de la **configuración embebida del kernel stock** (`IKCONFIG`) y solo se cambiaron estas claves:
-  - `CONFIG_NETFILTER_XT_TARGET_HL=y` (cambio funcional: target `TTL`/`HL`).
-  - `CONFIG_LOCALVERSION="-stock-ttl"` y `# CONFIG_LOCALVERSION_AUTO is not set` (solo identificación reproducible; con `CONFIG_MODVERSIONS=y` el prefijo de versión no afecta a la carga de módulos).
+- La defconfig se genera a partir de la **configuración embebida del kernel stock** (`IKCONFIG`) y se le aplican:
+  - `CONFIG_NETFILTER_XT_TARGET_HL=y` (target `TTL`/`HL`).
+  - `CONFIG_LOCALVERSION="-stock-ttl"` y `# CONFIG_LOCALVERSION_AUTO is not set` (identificación reproducible).
   - `# CONFIG_KENKERNEL_LIVE is not set` (se excluye el módulo de controles de KenKernel).
+  - Las 25 opciones de `droidspaces.fragment` (incluida `# CONFIG_ANDROID_PARANOID_NETWORK is not set`).
 - Se compila desde el árbol público `oreo-8.1.0-release-pettyl` de Motorola (vía el tag `v1.0.3-KenKernel` de `Ken-perez/KenKernel`). Ese árbol incluye arreglos necesarios para poder compilar y cargar los módulos stock:
   - F2FS legacy sincronizado con la variante Motorola/LineageOS (el enlace `fs/f2fs` del árbol público de Motorola apunta a un directorio privado ausente).
-  - Compatibilidad de CRC en `kernel/module.c` **solo para el módulo `wlan`/`pronto_wlan`** (los CRC del kernel privado de Motorola no coinciden con el código público; sin esta ruta el Wi-Fi stock no cargaría).
+  - Compatibilidad de CRC en `kernel/module.c` **solo para el módulo `wlan`/`pronto_wlan`** (los CRC del kernel privado de Motorola no coinciden con el código público; sin esta ruta el Wi-Fi stock no cargaría). Esta ruta se compila en ambos kernels.
   - Arreglos de compilación para GCC 4.8/Python 3.
 
 ### Kernel `KenKernel`
 
 - Es `KenKernel v1.0.3` (tag `v1.0.3-KenKernel`, commit `e0ad0df6f1250ea41825da5ee843f6142d0ddb1a`), que ya trae `CONFIG_NETFILTER_XT_TARGET_HL=y`.
+- Su defconfig recibe el mismo `droidspaces.fragment`.
 - Incluye perfiles Wi-Fi en `/sys/kernel/kenkernel/wifi_profile`, cambio de SELinux en caliente y la compatibilidad de WLAN stock.
 
 ## Verificar las descargas
@@ -108,7 +91,7 @@ Compara con `SHA256SUMS`. Los archivos `*.layout.json` muestran los campos y has
    ```sh
    fastboot devices
    ```
-5. Flashea la imagen elegida. Para TTL + root recomendada:
+5. Flashea la imagen elegida. Para TTL fix + root + Droidspaces (recomendada):
    ```sh
    fastboot flash boot boot-stock-ttl-magisk30.7.img
    ```
@@ -133,13 +116,25 @@ Compara con `SHA256SUMS`. Los archivos `*.layout.json` muestran los campos y has
 
 ## Instalar la app de Magisk (solo imágenes con Magisk integrado)
 
-La imagen ya lleva Magisk v30.7 parcheado en el ramdisk; **no vuelvas a parchear la boot.image desde la app**.
+La imagen ya lleva Magisk v30.7 parcheado en el ramdisk; **no vuelvas a parchear la boot image desde la app**.
 
 1. Descarga la app oficial **Magisk v30.7** desde el release oficial:
    `https://github.com/topjohnwu/Magisk/releases/tag/v30.7` (`Magisk-v30.7.apk`, SHA-256 `e0d32d2123532860f97123d927b1bb86c4e08e6fd8a48bfc6b5bee0afae9ebd5`).
 2. Instálala en el teléfono (permite instalar apps de origen desconocido si hace falta).
-3. Ábrela: debe reconocer **Magisk v30.7 instalado** y permitir gestionar permisos de root y módulos. Si muestra aviso de stub o de configuración adicional, instala la app oficial y reinicia; no uses “Instalar/Parchear” sobre la boot image.
-4. Concede root a VirtualAP cuando lo pida.
+3. Ábrela: debe reconocer **Magisk v30.7 instalado** y permitir gestionar permisos de root y módulos. Si muestra aviso de stub o de configuración adicional, instala la app oficial y reinicia; no uses "Instalar/Parchear" sobre la boot image.
+4. Concede root a VirtualAP y a Droidspaces cuando lo pida.
+
+## Instalar Droidspaces
+
+1. Instala la app oficial **Droidspaces v7.6.0** desde
+   `https://github.com/ravindu644/Droidspaces-OSS/releases/tag/v7.6.0`
+   (`Droidspaces-universal-v7.6.0.apk`).
+2. Abre la app, concede root en Magisk, pulsa **Get Started → Next → Check Root Access** y deja que instale el backend y el módulo de arranque. Reinicia cuando lo pida.
+3. Comprueba los requisitos en **Settings → Requirements → Check Requirements** o con:
+   ```sh
+   adb shell su -c '/data/local/Droidspaces/bin/droidspaces check'
+   ```
+4. Sigue la guía [`DROIDSPACES.es.md`](DROIDSPACES.es.md) para crear el primer contenedor y ver las limitaciones de 3.18.
 
 ## Restaurar el stock
 
@@ -157,9 +152,12 @@ adb shell cat /proc/version
 
 adb shell su -c 'zcat /proc/config.gz | grep CONFIG_NETFILTER_XT_TARGET_HL'
 # Debe mostrar CONFIG_NETFILTER_XT_TARGET_HL=y
+
+adb shell su -c 'zcat /proc/config.gz | grep -E "CONFIG_(PID_NS|UTS_NS|IPC_NS|SYSVIPC|POSIX_MQUEUE|USER_NS|VETH|MACVLAN|NF_TABLES|IP6_NF_NAT|OVERLAY_FS|DEVTMPFS|CFS_BANDWIDTH|CPUSETS|ANDROID_PARANOID_NETWORK)"'
+# Deben verse las opciones Droidspaces en =y y "# CONFIG_ANDROID_PARANOID_NETWORK is not set"
 ```
 
-En Ajustes → Acerca del teléfono → Versión del kernel debe aparecer la versión (`3.18.71-stock-ttl` o `3.18.71-KenKernel`) en lugar de “No disponible”.
+En Ajustes → Acerca del teléfono → Versión del kernel debe aparecer la versión (`3.18.71-stock-ttl` o `3.18.71-KenKernel`) en lugar de "No disponible".
 
 Para las imágenes con Magisk:
 
@@ -168,41 +166,27 @@ adb shell su -c id
 # uid=0(root) ... si Magisk concede root
 ```
 
-Prueba rápida de los targets (se añade y se borra la regla):
-
-```sh
-adb shell su -c 'iptables -t mangle -A POSTROUTING -j TTL --ttl-set 64 && iptables -t mangle -D POSTROUTING -j TTL --ttl-set 64'
-adb shell su -c 'ip6tables -t mangle -A POSTROUTING -j HL --hl-set 64 && ip6tables -t mangle -D POSTROUTING -j HL --hl-set 64'
-```
-
-Con el target disponible, VirtualAP (con root) debe detectar el soporte por iptables en el fallback y aplicar su TTL fix. Si VirtualAP no lo aplica, revisa sus permisos de root y su registro; el kernel solo aporta el soporte de los targets `TTL`/`HL`.
-
 ## Archivos de la release
 
-| Archivo | Contenido |
-| --- | --- |
-| `boot-stock-ttl.img` | Boot image con kernel stock + `HL=y` |
-| `boot-stock-ttl-magisk30.7.img` | Boot image con kernel stock + `HL=y` y Magisk v30.7 integrado |
-| `boot-kenkernel-ttl.img` | Boot image con KenKernel v1.0.3 + `HL=y` |
-| `boot-kenkernel-ttl-magisk30.7.img` | Boot image con KenKernel v1.0.3 + `HL=y` y Magisk v30.7 integrado |
-| `boot-stock-original.img` | Boot image stock original (16 MiB) para restaurar |
-| `SHA256SUMS` | SHA-256 de todos los archivos de la release |
-| `boot-*-ttl.layout.json`, `boot-*-magisk30.7.layout.json` | Campos, offsets y hashes de las secciones de cada boot image |
-| `stock-original.config` | Configuración embebida del kernel stock original |
-| `stock-ttl.config`, `pettyl_stock_ttl_defconfig` | Configuración usada por el kernel `stock-ttl` |
-| `kenkernel.config` | Configuración del kernel KenKernel compilado |
-| `config-diff-stock-vs-stock-ttl.txt`, `config-diff-stock-vs-kenkernel.txt` | Diffs de configuración frente al kernel stock |
-| `build-info.txt` | Commit, tag, toolchain, fecha de compilación y resumen de Magisk |
-| `README-TTL.es.md` | Esta guía |
+- `boot-stock-ttl.img`, `boot-kenkernel-ttl.img`
+- `boot-stock-ttl-magisk30.7.img`, `boot-kenkernel-ttl-magisk30.7.img`
+- `boot-stock-original.img`
+- `SHA256SUMS`
+- `stock-original.config`, `stock-ttl.config`, `pettyl_stock_ttl_defconfig`, `kenkernel.config`
+- `config-diff-stock-vs-stock-ttl.txt`, `config-diff-stock-vs-kenkernel.txt`
+- `boot-stock-ttl.layout.json`, `boot-kenkernel-ttl.layout.json`, `boot-stock-ttl-magisk30.7.layout.json`, `boot-kenkernel-ttl-magisk30.7.layout.json`
+- `build-info.txt`
+- `README-TTL.es.md` (esta guía)
+- `DROIDSPACES.es.md` (guía de Droidspaces para este kernel)
+- `RELEASE_NOTES-TTL-rc3.es.md` (notas de la RC3)
+- `droidspaces.fragment`, `0001-xt_qtaguid-avoid-dev_get_stats.patch`
 
 ## Compilación reproducible
 
-El workflow `.github/workflows/build.yml` de este repositorio:
+El workflow `.github/workflows/build.yml` (disparo manual con `workflow_dispatch`) hace todo el proceso:
 
-1. Verifica el SHA-256 del `boot.img` stock y descarga/verifica el APK oficial de Magisk v30.7.
-2. Clona `Ken-perez/KenKernel` en el tag `v1.0.3-KenKernel` y descarga AOSP GCC 4.8 (`arm-eabi-`) verificando su SHA-256.
-3. Compila KenKernel con `kenkernel_pettyl_defconfig` y comprueba `CONFIG_NETFILTER_XT_TARGET_HL=y`, `xt_HL.o`, `CONFIG_KENKERNEL_LIVE=y`, la versión `3.18.71-KenKernel` y que la cadena de versión encaja con Android 10.
-4. Extrae la configuración stock del propio `zImage` stock, genera la defconfig `stock + HL` y compila el kernel `3.18.71-stock-ttl`, comprobando `CONFIG_NETFILTER_XT_TARGET_HL=y`, `xt_HL.o`, `CONFIG_MODVERSIONS=y`, `IKCONFIG=y`, `KENKERNEL_LIVE` desactivado, la versión sin `+` y el formato de fecha con día de la semana.
-5. Reempaqueta ambas `boot.img` con `tools/repack_boot.py`, que verifica byte a byte que el ramdisk, el DTB, la cmdline y los campos de cabecera (salvo `kernel_size`) son idénticos al stock.
-6. Integra Magisk v30.7 en ambas imágenes TTL con `tools/patch_magisk.py` (ejecutando `magiskboot` ARM con `qemu-arm-static`) y verifica el resultado con `tools/patch_magisk.py verify`.
-7. Genera `SHA256SUMS`, los diffs de configuración y publica la prerelease `v1.0.0-ttl-rc2`.
+1. Verifica el `boot.img` stock y clona `Ken-perez/KenKernel` en el tag `v1.0.3-KenKernel`.
+2. Aplica el parche `xt_qtaguid` adaptado a 3.18.
+3. Genera las defconfigs de `stock-ttl` y `KenKernel`, fusiona `tools/droidspaces.fragment` y valida la configuración resuelta por Kconfig antes de compilar con `tools/check_kernel_config.py`.
+4. Compila ambos kernels con AOSP GCC 4.8 y el timestamp `Sat Dec 26 12:00:00 UTC 2026`, y vuelve a validar la configuración extraída del `zImage`.
+5. Reempaqueta las `boot.img`, integra Magisk v30.7, verifica las imágenes, publica la prerelease y sube los assets con `SHA256SUMS`.

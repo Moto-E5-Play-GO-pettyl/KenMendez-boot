@@ -1,0 +1,35 @@
+From: ravindu644 <droidcasts@protonmail.com>
+Subject: [PATCH] xt_qtaguid: avoid kernel panic reading iface_stat_fmt on inactive interfaces
+
+Adaptacion a Linux 3.18 del parche non-GKI de Droidspaces-OSS
+(Documentation/resources/kernel-patches/non-GKI/01.fix_kernel_panic_in_xt_qtaguid.patch).
+Elimina el uso de dev_get_stats() sobre interfaces inactivas al leer
+/proc/net/xt_qtaguid/iface_stat_fmt; las estadisticas de interfaz pasan a
+informarse como ceros. El resto de contadores de qtaguid no cambian.
+
+diff --git a/net/netfilter/xt_qtaguid.c b/net/netfilter/xt_qtaguid.c
+--- a/net/netfilter/xt_qtaguid.c
++++ b/net/netfilter/xt_qtaguid.c
+@@ -745,7 +745,7 @@
+ {
+ 	struct proc_iface_stat_fmt_info *p = m->private;
+ 	struct iface_stat *iface_entry;
+-	struct rtnl_link_stats64 dev_stats, *stats;
++	struct rtnl_link_stats64 *stats;
+ 	struct rtnl_link_stats64 no_dev_stats = {0};
+ 
+ 
+@@ -754,12 +754,7 @@
+ 
+ 	iface_entry = list_entry(v, struct iface_stat, list);
+ 
+-	if (iface_entry->active) {
+-		stats = dev_get_stats(iface_entry->net_dev,
+-				      &dev_stats);
+-	} else {
+-		stats = &no_dev_stats;
+-	}
++	stats = &no_dev_stats;
+ 	/*
+ 	 * If the meaning of the data changes, then update the fmtX
+ 	 * string.

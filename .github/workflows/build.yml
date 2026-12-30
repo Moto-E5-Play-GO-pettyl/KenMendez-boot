@@ -21,7 +21,7 @@ env:
   MAGISK_VERSION: v30.7
   MAGISK_APK_URL: https://github.com/topjohnwu/Magisk/releases/download/v30.7/Magisk-v30.7.apk
   MAGISK_APK_SHA256: e0d32d2123532860f97123d927b1bb86c4e08e6fd8a48bfc6b5bee0afae9ebd5
-  RELEASE_TAG: v1.0.0-ttl-rc2
+  RELEASE_TAG: v1.0.0-ttl-rc3
 
 jobs:
   build-and-prerelease:
@@ -80,6 +80,30 @@ jobs:
           test "$(wc -l < artifacts/stock-original.config)" -gt 4000
           echo "Stock config lines: $(wc -l < artifacts/stock-original.config)"
 
+      - name: Apply Droidspaces xt_qtaguid patch (Linux 3.18 adaptation)
+        run: |
+          set -euo pipefail
+          git -C kernel-src apply --check "$GITHUB_WORKSPACE/tools/patches/0001-xt_qtaguid-avoid-dev_get_stats.patch"
+          git -C kernel-src apply "$GITHUB_WORKSPACE/tools/patches/0001-xt_qtaguid-avoid-dev_get_stats.patch"
+          ! grep -q 'stats = dev_get_stats(iface_entry->net_dev' kernel-src/net/netfilter/xt_qtaguid.c
+          grep -q 'stats = &no_dev_stats;' kernel-src/net/netfilter/xt_qtaguid.c
+          echo "Parche xt_qtaguid aplicado correctamente"
+
+      - name: Merge Droidspaces config fragment and validate resolved configs
+        run: |
+          set -euo pipefail
+          python3 tools/apply_kconfig_fragment.py kernel-src/arch/arm/configs/kenkernel_pettyl_defconfig tools/droidspaces.fragment
+          sed -e 's/^# CONFIG_NETFILTER_XT_TARGET_HL is not set$/CONFIG_NETFILTER_XT_TARGET_HL=y/' -e 's/^CONFIG_LOCALVERSION="-perf"$/CONFIG_LOCALVERSION="-stock-ttl"/' -e 's/^CONFIG_LOCALVERSION_AUTO=y$/# CONFIG_LOCALVERSION_AUTO is not set/' artifacts/stock-original.config > kernel-src/arch/arm/configs/pettyl_stock_ttl_defconfig
+          echo '# CONFIG_KENKERNEL_LIVE is not set' >> kernel-src/arch/arm/configs/pettyl_stock_ttl_defconfig
+          python3 tools/apply_kconfig_fragment.py kernel-src/arch/arm/configs/pettyl_stock_ttl_defconfig tools/droidspaces.fragment
+          cp kernel-src/arch/arm/configs/pettyl_stock_ttl_defconfig artifacts/pettyl_stock_ttl_defconfig
+          export CROSS_COMPILE="$HOME/toolchains/$TOOLCHAIN_NAME/bin/arm-eabi-"
+          export PATH="$(dirname "$CROSS_COMPILE"):$PATH"
+          (cd kernel-src && make O=out-cfg-check ARCH=arm CC="${CROSS_COMPILE}gcc" kenkernel_pettyl_defconfig >/dev/null && cp out-cfg-check/.config ../artifacts/kenkernel-resolved.config)
+          (cd kernel-src && make O=out-cfg-check-stock ARCH=arm CC="${CROSS_COMPILE}gcc" pettyl_stock_ttl_defconfig >/dev/null && cp out-cfg-check-stock/.config ../artifacts/stock-ttl-resolved.config)
+          python3 tools/check_kernel_config.py artifacts/kenkernel-resolved.config tools/droidspaces.fragment
+          python3 tools/check_kernel_config.py artifacts/stock-ttl-resolved.config tools/droidspaces.fragment
+
       - name: Build KenKernel (HL=y) with AOSP GCC 4.8
         run: |
           set -euo pipefail
@@ -94,6 +118,7 @@ jobs:
           test -f kernel-src/out/net/netfilter/xt_HL.o
           grep -q '^CONFIG_KENKERNEL_LIVE=y$' artifacts/kenkernel.config
           grep -q '^CONFIG_LOCALVERSION="-KenKernel"$' artifacts/kenkernel.config
+          python3 tools/check_kernel_config.py artifacts/kenkernel.config tools/droidspaces.fragment
           python3 tools/check_kernel_version.py kernel-src/out/arch/arm/boot/Image 3.18.71-KenKernel "$KBUILD_BUILD_TIMESTAMP"
           grep -a -q 'gcc version 4.8 (GCC)' kernel-src/out/arch/arm/boot/Image
 
@@ -102,9 +127,6 @@ jobs:
           set -euo pipefail
           export CROSS_COMPILE="$HOME/toolchains/$TOOLCHAIN_NAME/bin/arm-eabi-"
           export PATH="$(dirname "$CROSS_COMPILE"):$PATH"
-          sed -e 's/^# CONFIG_NETFILTER_XT_TARGET_HL is not set$/CONFIG_NETFILTER_XT_TARGET_HL=y/' -e 's/^CONFIG_LOCALVERSION="-perf"$/CONFIG_LOCALVERSION="-stock-ttl"/' -e 's/^CONFIG_LOCALVERSION_AUTO=y$/# CONFIG_LOCALVERSION_AUTO is not set/' artifacts/stock-original.config > kernel-src/arch/arm/configs/pettyl_stock_ttl_defconfig
-          echo '# CONFIG_KENKERNEL_LIVE is not set' >> kernel-src/arch/arm/configs/pettyl_stock_ttl_defconfig
-          cp kernel-src/arch/arm/configs/pettyl_stock_ttl_defconfig artifacts/pettyl_stock_ttl_defconfig
           cd kernel-src
           export LOCALVERSION=""
           export KBUILD_BUILD_USER=kenkernel
@@ -122,6 +144,7 @@ jobs:
           grep -q '^CONFIG_LOCALVERSION="-stock-ttl"$' artifacts/stock-ttl.config
           grep -q '^CONFIG_IKCONFIG=y$' artifacts/stock-ttl.config
           grep -q '^CONFIG_MODVERSIONS=y$' artifacts/stock-ttl.config
+          python3 tools/check_kernel_config.py artifacts/stock-ttl.config tools/droidspaces.fragment
           python3 tools/check_kernel_version.py kernel-src/out-stock/arch/arm/boot/Image 3.18.71-stock-ttl "$KBUILD_BUILD_TIMESTAMP"
           grep -a -q 'gcc version 4.8 (GCC)' kernel-src/out-stock/arch/arm/boot/Image
 
@@ -171,6 +194,10 @@ jobs:
           cp artifacts/pettyl_stock_ttl_defconfig release/pettyl_stock_ttl_defconfig
           cp artifacts/kenkernel.config release/kenkernel.config
           cp docs/README-TTL.es.md release/README-TTL.es.md
+          cp docs/DROIDSPACES.es.md release/DROIDSPACES.es.md
+          cp docs/RELEASE_NOTES-TTL-rc3.es.md release/RELEASE_NOTES-TTL-rc3.es.md
+          cp tools/droidspaces.fragment release/droidspaces.fragment
+          cp tools/patches/0001-xt_qtaguid-avoid-dev_get_stats.patch release/0001-xt_qtaguid-avoid-dev_get_stats.patch
           set +e
           diff -u artifacts/stock-original.config artifacts/stock-ttl.config > release/config-diff-stock-vs-stock-ttl.txt
           rc1=$?
@@ -194,6 +221,12 @@ jobs:
             echo "Stock boot.img SHA256: $STOCK_BOOT_SHA256"
             echo "Magisk: $MAGISK_VERSION (APK SHA256 $MAGISK_APK_SHA256)"
             echo "Magisk patch: KEEPVERITY=true KEEPFORCEENCRYPT=true RECOVERYMODE=false VENDORBOOT=false"
+            echo "Droidspaces: v7.6.0 (soporte non-GKI 3.10+); fragmento tools/droidspaces.fragment"
+            echo "Droidspaces patch: tools/patches/0001-xt_qtaguid-avoid-dev_get_stats.patch (adaptado a 3.18)"
+            echo "Droidspaces patch 02 (cgroup v2 prefix) no aplica: Linux 3.18 solo tiene cgroup v1"
+            echo
+            echo "=== Opciones Droidspaces activadas (fragmento) ==="
+            cat tools/droidspaces.fragment
             echo
             echo "=== Cambios de configuracion del kernel stock+HL respecto al stock ==="
             cat release/config-diff-stock-vs-stock-ttl.txt
@@ -208,7 +241,7 @@ jobs:
       - name: Upload workflow artifact
         uses: actions/upload-artifact@v4
         with:
-          name: pettyl-ttl-rc2
+          name: pettyl-ttl-rc3
           path: release/*
           if-no-files-found: error
           retention-days: 30
@@ -220,11 +253,11 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          TITLE="TTL fix pettyl (RC2): versión de kernel visible + Magisk 30.7"
+          TITLE="TTL fix + soporte Droidspaces (RC3) para pettyl"
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
             gh release upload "$RELEASE_TAG" release/* --clobber
-            gh release edit "$RELEASE_TAG" --title "$TITLE" --notes-file docs/RELEASE_NOTES-TTL-rc2.es.md
+            gh release edit "$RELEASE_TAG" --title "$TITLE" --notes-file docs/RELEASE_NOTES-TTL-rc3.es.md
           else
-            gh release create "$RELEASE_TAG" release/* --target "$GITHUB_SHA" --title "$TITLE" --notes-file docs/RELEASE_NOTES-TTL-rc2.es.md --prerelease
+            gh release create "$RELEASE_TAG" release/* --target "$GITHUB_SHA" --title "$TITLE" --notes-file docs/RELEASE_NOTES-TTL-rc3.es.md --prerelease
           fi
           gh release view "$RELEASE_TAG" --json tagName,isPrerelease,url,assets --jq '{tag: .tagName, prerelease: .isPrerelease, url: .url, assets: [.assets[].name]}'
