@@ -50,7 +50,7 @@ Todas las imágenes se empaquetaron a partir del `boot.img` stock de `pettyl` (`
   - `CONFIG_LOCALVERSION="-stock-ttl"` y `# CONFIG_LOCALVERSION_AUTO is not set` (identificación reproducible).
   - `# CONFIG_KENKERNEL_LIVE is not set` (se excluye el módulo de controles de KenKernel).
   - Las 25 opciones de `droidspaces.fragment` (incluida `# CONFIG_ANDROID_PARANOID_NETWORK is not set`).
-- Se compila desde el árbol público `oreo-8.1.0-release-pettyl` de Motorola (vía el tag `v1.0.3-KenKernel` de `Ken-perez/KenKernel`). Ese árbol incluye arreglos necesarios para poder compilar y cargar los módulos stock:
+- Se compila desde el árbol público `oreo-8.1.0-release-pettyl` de Motorola (vía el tag `v1.0.3-KenKernel` de `Moto-E5-Play-GO-pettyl/KenKernel`). Ese árbol incluye arreglos necesarios para poder compilar y cargar los módulos stock:
   - F2FS legacy sincronizado con la variante Motorola/LineageOS (el enlace `fs/f2fs` del árbol público de Motorola apunta a un directorio privado ausente).
   - Compatibilidad de CRC en `kernel/module.c` **solo para el módulo `wlan`/`pronto_wlan`** (los CRC del kernel privado de Motorola no coinciden con el código público; sin esta ruta el Wi-Fi stock no cargaría). Esta ruta se compila en ambos kernels.
   - Arreglos de compilación para GCC 4.8/Python 3.
@@ -185,7 +185,7 @@ adb shell su -c id
 
 El workflow `.github/workflows/build.yml` (disparo manual con `workflow_dispatch`) hace todo el proceso:
 
-1. Verifica el `boot.img` stock y clona `Ken-perez/KenKernel` en el tag `v1.0.3-KenKernel`.
+1. Verifica el `boot.img` stock y clona `Moto-E5-Play-GO-pettyl/KenKernel` en el tag `v1.0.3-KenKernel`.
 2. Aplica el parche `xt_qtaguid` adaptado a 3.18.
 3. Genera las defconfigs de `stock-ttl` y `KenKernel`, fusiona `tools/droidspaces.fragment` y valida la configuración resuelta por Kconfig antes de compilar con `tools/check_kernel_config.py`.
 4. Compila ambos kernels con AOSP GCC 4.8 y el timestamp `Sat Dec 26 12:00:00 UTC 2026`, y vuelve a validar la configuración extraída del `zImage`.
