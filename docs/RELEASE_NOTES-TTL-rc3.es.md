@@ -1,6 +1,6 @@
 # TTL fix + soporte Droidspaces para Moto E5 Play Go (`pettyl`) — RC3
 
-**Prerelease** con imágenes `boot.img` de 16 MiB para el Motorola Moto E5 Play Go (`pettyl` / `XT1920-19`, kernel Linux 3.18.71, ARM 32-bit, Android 10 / LineageOS 17.1). Se compila y verifica en GitHub Actions; **las imágenes de la RC3 aún no se han probado en un teléfono físico**. La RC1 y la RC2 del TTL fix sí fueron probadas por el usuario y funcionaron.
+**Prerelease** con imágenes `boot.img` de 16 MiB para el Motorola Moto E5 Play Go (`pettyl` / `XT1920-19`, kernel Linux 3.18.71, ARM 32-bit, Android 10 / LineageOS 17.1). Se compila y verifica en GitHub Actions y se **probó en un teléfono físico el 30/12/2026**: el kernel arranca y Droidspaces v7.6.0 funciona con contenedores en modo Privilegiado. El TTL fix de VirtualAP ya había sido validado en hardware real con las RC1 y RC2.
 
 La RC3 mantiene todo lo de la RC2 (TTL fix de VirtualAP con `CONFIG_NETFILTER_XT_TARGET_HL=y`, versión de kernel visible en Ajustes y Magisk v30.7 integrado) y añade lo necesario para que **Droidspaces v7.6.0** funcione en el kernel 3.18.71.
 
@@ -123,4 +123,4 @@ Comprueba siempre `sha256sum -c SHA256SUMS` antes de flashear.
 - El workflow valida la configuración resuelta por Kconfig **antes de compilar** y vuelve a comprobar la configuración extraída del `zImage` al terminar, con `tools/check_kernel_config.py`.
 - El módulo Wi-Fi stock de Motorola (`wlan`/`pronto_wlan`) se carga con la ruta de compatibilidad de CRC que ya trae el árbol de KenKernel, presente también en `stock-ttl`; por eso los cambios de configuración de la RC3 no bloquean su carga. Cualquier otro módulo externo, si existiera, seguiría sujeto a la comprobación estricta de CRC de `CONFIG_MODVERSIONS`.
 - Las releases `v1.0.0-ttl-rc1` y `v1.0.0-ttl-rc2` se mantienen intactas.
-- **No probado aún en hardware real**: la RC3 puede causar bootloop o alguna regresión de red; guarda `boot-stock-original.img` y un backup de la partición `boot`.
+- **Probado en hardware real (30/12/2026)**: la RC3 arranca en un Moto E5 Play Go físico, el TTL fix de VirtualAP funciona y Droidspaces v7.6.0 funciona en modo Privilegiado. Aun así, guarda siempre `boot-stock-original.img` y un backup de la partición `boot` antes de flashear.
