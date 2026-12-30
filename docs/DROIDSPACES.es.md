@@ -6,10 +6,10 @@ Guía práctica para usar [Droidspaces](https://github.com/ravindu644/Droidspace
 
 | Apartado | Estado en `pettyl` con la RC3 |
 | --- | --- |
-| Requisitos obligatorios de `droidspaces check` (root, kernel ≥ 3.10, namespaces PID/MNT/UTS/IPC, `pivot_root`, procfs, sysfs, seccomp) | Deberían pasar todos |
-| Contenedores privilegiados (root real en el contenedor) | Sí |
-| Red NAT, none y host | Sí (se añadieron `VETH`, `NET_NS` ya estaba, bridge/NAT, IPv6 NAT y `MACVLAN`) |
-| Modo gateway con bridge | Debería funcionar (`BRIDGE` y `BRIDGE_NETFILTER` activos) |
+| Requisitos obligatorios de `droidspaces check` (root, kernel ? 3.10, namespaces PID/MNT/UTS/IPC, `pivot_root`, procfs, sysfs, seccomp) | ? Pasan todos (confirmado en dispositivo real) |
+| Contenedores privilegiados (root real en el contenedor) | ? S?, confirmado en dispositivo real |
+| Red NAT, none y host | ? S?, confirmado en dispositivo real (`VETH`, `NET_NS`, bridge/NAT, IPv6 NAT y `MACVLAN`) |
+| Modo gateway con bridge | Soportado (`BRIDGE` y `BRIDGE_NETFILTER` activos) |
 | Modo macvlan | Sí (`MACVLAN=y`) |
 | Memoria, swap, CPU y pinning a núcleos | Sí (`MEMCG`, `MEMCG_SWAP_ENABLED`, `CFS_BANDWIDTH`, `CPUSETS`, `CGROUP_CPUACCT`) |
 | Límite de procesos (`--pids-limit`) | **No**: `CONFIG_CGROUP_PIDS` no existe en 3.18 |
@@ -86,7 +86,7 @@ Los logs del contenedor están en `/data/local/Droidspaces/Logs/<nombre>/log` y 
 - **`USER_NS` activado**: se añadió `CONFIG_USER_NS=y` para habilitar **Allow Sandboxing** dentro de contenedores privilegiados. Los contenedores no privilegiados siguen necesitando cgroup v2 y no están disponibles.
 - **Estadísticas de interfaz de qtaguid**: el parche de `xt_qtaguid` hace que `/proc/net/xt_qtaguid/iface_stat_fmt` devuelva ceros para evitar un kernel panic al crear/destruir interfaces `veth`. Los contadores por UID no cambian, pero alguna estadística de interfaz de Android podría mostrar valores a cero.
 - **Módulo Wi-Fi stock**: el árbol de KenKernel incluye la compatibilidad de CRC para el módulo `wlan`/`pronto_wlan` de Motorola, y esa compatibilidad se compila tanto en `stock-ttl` como en `KenKernel`; los cambios de configuración de la RC3 no impiden cargarlo.
-- **No probado en hardware real**: la RC3 se ha compilado y validado en GitHub Actions, pero el uso real de Droidspaces en el teléfono está pendiente de que lo pruebes. Si algo falla, guarda el log del contenedor y la salida de `droidspaces check` para diagnosticarlo.
+- **Probado en hardware real (30/12/2026)**: la RC3 se flashe? en un Moto E5 Play Go f?sico; el kernel arranca y Droidspaces v7.6.0 funciona con contenedores en modo Privilegiado y red NAT. Si algo falla con una distro concreta, guarda el log del contenedor y la salida de `droidspaces check` para diagnosticarlo.
 
 ## 5. Solución rápida de problemas
 
