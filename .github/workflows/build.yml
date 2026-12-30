@@ -18,11 +18,14 @@ env:
   TOOLCHAIN_SHA256: a59c61f9fff43a977397ad41effd9065bbf39db8dcf19c6364e2ee4e2baf4d2c
   TOOLCHAIN_ARCHIVE_DIR: android_prebuilts_gcc_linux-x86_arm_arm-eabi-4.8-26e93f6af47f7bd3a9beb5c102a5f45e19bfa38a
   STOCK_BOOT_SHA256: a776a545069435fe1564395d643e5a252e4d11c0f40ee2428869b12b39ea182a
-  RELEASE_TAG: v1.0.0-ttl-rc1
+  MAGISK_VERSION: v30.7
+  MAGISK_APK_URL: https://github.com/topjohnwu/Magisk/releases/download/v30.7/Magisk-v30.7.apk
+  MAGISK_APK_SHA256: e0d32d2123532860f97123d927b1bb86c4e08e6fd8a48bfc6b5bee0afae9ebd5
+  RELEASE_TAG: v1.0.0-ttl-rc2
 
 jobs:
   build-and-prerelease:
-    name: Compile KenKernel and stock+HL, repack boot.img, publish prerelease
+    name: Compile TTL kernels, repack boot.img, integrate Magisk 30.7, publish prerelease
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
@@ -38,7 +41,7 @@ jobs:
       - name: Install build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends bc bison build-essential ca-certificates cpio curl flex libelf-dev libncurses-dev libssl-dev perl python3 rsync unzip wget xz-utils zip
+          sudo apt-get install -y --no-install-recommends bc bison build-essential ca-certificates cpio curl file flex libelf-dev libncurses-dev libssl-dev perl python3 qemu-user-static rsync unzip wget xz-utils zip
 
       - name: Cache ARM toolchain
         id: cache-toolchain
@@ -56,6 +59,13 @@ jobs:
           tar -xzf /tmp/arm-eabi-4.8.tar.gz -C "$HOME/toolchains"
           mv "$HOME/toolchains/$TOOLCHAIN_ARCHIVE_DIR" "$HOME/toolchains/$TOOLCHAIN_NAME"
           rm -f /tmp/arm-eabi-4.8.tar.gz
+
+      - name: Download and verify Magisk v30.7 APK
+        run: |
+          set -euo pipefail
+          curl -fL --retry 3 --retry-delay 5 -o "$RUNNER_TEMP/Magisk-v30.7.apk" "$MAGISK_APK_URL"
+          echo "$MAGISK_APK_SHA256  $RUNNER_TEMP/Magisk-v30.7.apk" | sha256sum -c -
+          file "$RUNNER_TEMP/Magisk-v30.7.apk"
 
       - name: Extract stock kernel and embedded stock config
         run: |
@@ -75,6 +85,7 @@ jobs:
           set -euo pipefail
           export CROSS_COMPILE="$HOME/toolchains/$TOOLCHAIN_NAME/bin/arm-eabi-"
           export PATH="$(dirname "$CROSS_COMPILE"):$PATH"
+          export KBUILD_BUILD_TIMESTAMP="Sat Dec 26 12:00:00 UTC 2026"
           "${CROSS_COMPILE}gcc" --version | head -n 1
           (cd kernel-src && ./kenkernel/scripts/build-kenkernel.sh)
           cp kernel-src/out/arch/arm/boot/zImage artifacts/kenkernel-zImage
@@ -83,7 +94,7 @@ jobs:
           test -f kernel-src/out/net/netfilter/xt_HL.o
           grep -q '^CONFIG_KENKERNEL_LIVE=y$' artifacts/kenkernel.config
           grep -q '^CONFIG_LOCALVERSION="-KenKernel"$' artifacts/kenkernel.config
-          grep -a -q 'Linux version 3.18.71-KenKernel' kernel-src/out/arch/arm/boot/Image
+          python3 tools/check_kernel_version.py kernel-src/out/arch/arm/boot/Image 3.18.71-KenKernel "$KBUILD_BUILD_TIMESTAMP"
           grep -a -q 'gcc version 4.8 (GCC)' kernel-src/out/arch/arm/boot/Image
 
       - name: Build stock-aligned kernel with only HL=y added
@@ -95,9 +106,10 @@ jobs:
           echo '# CONFIG_KENKERNEL_LIVE is not set' >> kernel-src/arch/arm/configs/pettyl_stock_ttl_defconfig
           cp kernel-src/arch/arm/configs/pettyl_stock_ttl_defconfig artifacts/pettyl_stock_ttl_defconfig
           cd kernel-src
+          export LOCALVERSION=""
           export KBUILD_BUILD_USER=kenkernel
           export KBUILD_BUILD_HOST=github-actions
-          export KBUILD_BUILD_TIMESTAMP="2026-12-26 12:00:00 UTC"
+          export KBUILD_BUILD_TIMESTAMP="Sat Dec 26 12:00:00 UTC 2026"
           export KBUILD_BUILD_VERSION=1
           make O=out-stock ARCH=arm CC="${CROSS_COMPILE}gcc" pettyl_stock_ttl_defconfig
           make O=out-stock ARCH=arm CC="${CROSS_COMPILE}gcc" -j"$(nproc)" zImage
@@ -110,7 +122,7 @@ jobs:
           grep -q '^CONFIG_LOCALVERSION="-stock-ttl"$' artifacts/stock-ttl.config
           grep -q '^CONFIG_IKCONFIG=y$' artifacts/stock-ttl.config
           grep -q '^CONFIG_MODVERSIONS=y$' artifacts/stock-ttl.config
-          grep -a -q 'Linux version 3.18.71-stock-ttl' kernel-src/out-stock/arch/arm/boot/Image
+          python3 tools/check_kernel_version.py kernel-src/out-stock/arch/arm/boot/Image 3.18.71-stock-ttl "$KBUILD_BUILD_TIMESTAMP"
           grep -a -q 'gcc version 4.8 (GCC)' kernel-src/out-stock/arch/arm/boot/Image
 
       - name: Repack boot images preserving stock header, cmdline, ramdisk and DTB
@@ -122,15 +134,38 @@ jobs:
           python3 tools/repack_boot.py inspect artifacts/boot-kenkernel-ttl.img > artifacts/boot-kenkernel-ttl.layout.json
           python3 tools/repack_boot.py inspect artifacts/boot-stock-ttl.img > artifacts/boot-stock-ttl.layout.json
 
+      - name: Integrate Magisk v30.7 into TTL boot images and verify
+        run: |
+          set -euo pipefail
+          APK="$RUNNER_TEMP/Magisk-v30.7.apk"
+          for base in stock-ttl kenkernel-ttl; do
+            echo "=== Magisk v30.7 sobre boot-${base}.img ==="
+            python3 tools/patch_magisk.py patch \
+              --image "artifacts/boot-${base}.img" \
+              --output "artifacts/boot-${base}-magisk30.7.img" \
+              --apk "$APK" \
+              --qemu qemu-arm-static
+            python3 tools/patch_magisk.py verify \
+              --image "artifacts/boot-${base}-magisk30.7.img" \
+              --reference "artifacts/boot-${base}.img" \
+              --apk "$APK" \
+              --qemu qemu-arm-static
+            python3 tools/repack_boot.py inspect "artifacts/boot-${base}-magisk30.7.img" > "artifacts/boot-${base}-magisk30.7.layout.json"
+          done
+
       - name: Assemble release assets and SHA256SUMS
         run: |
           set -euo pipefail
           mkdir -p release
           cp artifacts/boot-kenkernel-ttl.img release/
           cp artifacts/boot-stock-ttl.img release/
+          cp artifacts/boot-kenkernel-ttl-magisk30.7.img release/
+          cp artifacts/boot-stock-ttl-magisk30.7.img release/
           cp artifacts/boot-stock-original.img release/
           cp artifacts/boot-kenkernel-ttl.layout.json release/
           cp artifacts/boot-stock-ttl.layout.json release/
+          cp artifacts/boot-kenkernel-ttl-magisk30.7.layout.json release/
+          cp artifacts/boot-stock-ttl-magisk30.7.layout.json release/
           cp artifacts/stock-original.config release/stock-original.config
           cp artifacts/stock-ttl.config release/stock-ttl.config
           cp artifacts/pettyl_stock_ttl_defconfig release/pettyl_stock_ttl_defconfig
@@ -155,7 +190,10 @@ jobs:
             echo "KenKernel commit: $(git -C kernel-src rev-parse HEAD)"
             echo "Toolchain: $TOOLCHAIN_NAME (tarball SHA256 $TOOLCHAIN_SHA256)"
             "$HOME/toolchains/$TOOLCHAIN_NAME/bin/arm-eabi-gcc" --version | head -n 1
+            echo "Kernel build timestamp: Sat Dec 26 12:00:00 UTC 2026"
             echo "Stock boot.img SHA256: $STOCK_BOOT_SHA256"
+            echo "Magisk: $MAGISK_VERSION (APK SHA256 $MAGISK_APK_SHA256)"
+            echo "Magisk patch: KEEPVERITY=true KEEPFORCEENCRYPT=true RECOVERYMODE=false VENDORBOOT=false"
             echo
             echo "=== Cambios de configuracion del kernel stock+HL respecto al stock ==="
             cat release/config-diff-stock-vs-stock-ttl.txt
@@ -170,7 +208,7 @@ jobs:
       - name: Upload workflow artifact
         uses: actions/upload-artifact@v4
         with:
-          name: pettyl-ttl-rc1
+          name: pettyl-ttl-rc2
           path: release/*
           if-no-files-found: error
           retention-days: 30
@@ -182,11 +220,11 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          TITLE="TTL fix pettyl (RC1): KenKernel y stock+HL"
+          TITLE="TTL fix pettyl (RC2): versión de kernel visible + Magisk 30.7"
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
             gh release upload "$RELEASE_TAG" release/* --clobber
-            gh release edit "$RELEASE_TAG" --title "$TITLE" --notes-file docs/RELEASE_NOTES-TTL-rc1.es.md
+            gh release edit "$RELEASE_TAG" --title "$TITLE" --notes-file docs/RELEASE_NOTES-TTL-rc2.es.md
           else
-            gh release create "$RELEASE_TAG" release/* --target "$GITHUB_SHA" --title "$TITLE" --notes-file docs/RELEASE_NOTES-TTL-rc1.es.md --prerelease
+            gh release create "$RELEASE_TAG" release/* --target "$GITHUB_SHA" --title "$TITLE" --notes-file docs/RELEASE_NOTES-TTL-rc2.es.md --prerelease
           fi
           gh release view "$RELEASE_TAG" --json tagName,isPrerelease,url,assets --jq '{tag: .tagName, prerelease: .isPrerelease, url: .url, assets: [.assets[].name]}'
