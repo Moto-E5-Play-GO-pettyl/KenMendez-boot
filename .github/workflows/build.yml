@@ -21,7 +21,7 @@ env:
   MAGISK_VERSION: v30.7
   MAGISK_APK_URL: https://github.com/topjohnwu/Magisk/releases/download/v30.7/Magisk-v30.7.apk
   MAGISK_APK_SHA256: e0d32d2123532860f97123d927b1bb86c4e08e6fd8a48bfc6b5bee0afae9ebd5
-  RELEASE_TAG: v1.0.0-ttl-rc3
+  RELEASE_TAG: v1.0.0-ttl-rc4
 
 jobs:
   build-and-prerelease:
@@ -29,7 +29,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
-      - name: Checkout Moto-boot (stock boot.img and tools)
+      - name: Checkout KenMendez-boot (stock boot.img and tools)
         uses: actions/checkout@v4
 
       - name: Verify stock boot.img
@@ -148,14 +148,20 @@ jobs:
           python3 tools/check_kernel_version.py kernel-src/out-stock/arch/arm/boot/Image 3.18.71-stock-ttl "$KBUILD_BUILD_TIMESTAMP"
           grep -a -q 'gcc version 4.8 (GCC)' kernel-src/out-stock/arch/arm/boot/Image
 
-      - name: Repack boot images preserving stock header, cmdline, ramdisk and DTB
+      - name: Repack boot images preserving stock header, cmdline, DTB and injecting /dev/net/tun
         run: |
           set -euo pipefail
-          python3 tools/repack_boot.py repack boot.img artifacts/kenkernel-zImage artifacts/boot-kenkernel-ttl.img
-          python3 tools/repack_boot.py repack boot.img artifacts/stock-ttl-zImage artifacts/boot-stock-ttl.img
+          python3 tools/repack_boot.py repack boot.img artifacts/kenkernel-zImage artifacts/boot-kenkernel-ttl.img --add-tun-node
+          python3 tools/repack_boot.py repack boot.img artifacts/stock-ttl-zImage artifacts/boot-stock-ttl.img --add-tun-node
           cp boot.img artifacts/boot-stock-original.img
+          echo "$STOCK_BOOT_SHA256  artifacts/boot-stock-original.img" | sha256sum -c -
+          python3 tools/repack_boot.py verify-tun artifacts/boot-kenkernel-ttl.img
+          python3 tools/repack_boot.py verify-tun artifacts/boot-stock-ttl.img
+          python3 tools/repack_boot.py verify-tun --absent artifacts/boot-stock-original.img
           python3 tools/repack_boot.py inspect artifacts/boot-kenkernel-ttl.img > artifacts/boot-kenkernel-ttl.layout.json
           python3 tools/repack_boot.py inspect artifacts/boot-stock-ttl.img > artifacts/boot-stock-ttl.layout.json
+          grep -q '"ramdisk_tun_node": true' artifacts/boot-kenkernel-ttl.layout.json
+          grep -q '"ramdisk_tun_node": true' artifacts/boot-stock-ttl.layout.json
 
       - name: Integrate Magisk v30.7 into TTL boot images and verify
         run: |
@@ -173,7 +179,9 @@ jobs:
               --reference "artifacts/boot-${base}.img" \
               --apk "$APK" \
               --qemu qemu-arm-static
+            python3 tools/repack_boot.py verify-tun "artifacts/boot-${base}-magisk30.7.img"
             python3 tools/repack_boot.py inspect "artifacts/boot-${base}-magisk30.7.img" > "artifacts/boot-${base}-magisk30.7.layout.json"
+            grep -q '"ramdisk_tun_node": true' "artifacts/boot-${base}-magisk30.7.layout.json"
           done
 
       - name: Assemble release assets and SHA256SUMS
@@ -195,7 +203,7 @@ jobs:
           cp artifacts/kenkernel.config release/kenkernel.config
           cp docs/README-TTL.es.md release/README-TTL.es.md
           cp docs/DROIDSPACES.es.md release/DROIDSPACES.es.md
-          cp docs/RELEASE_NOTES-TTL-rc3.es.md release/RELEASE_NOTES-TTL-rc3.es.md
+          cp docs/RELEASE_NOTES-TTL-rc4.es.md release/RELEASE_NOTES-TTL-rc4.es.md
           cp tools/droidspaces.fragment release/droidspaces.fragment
           cp tools/patches/0001-xt_qtaguid-avoid-dev_get_stats.patch release/0001-xt_qtaguid-avoid-dev_get_stats.patch
           set +e
@@ -212,7 +220,7 @@ jobs:
             echo "TTL fix para Motorola Moto E5 Play Go (pettyl / XT1920-19, ROM OPGS28.54-53-8-20)"
             echo "Release: $RELEASE_TAG"
             echo "Fecha UTC: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
-            echo "Moto-boot commit: $GITHUB_SHA"
+            echo "KenMendez-boot commit: $GITHUB_SHA"
             echo "KenKernel tag: $KENKERNEL_TAG"
             echo "KenKernel commit: $(git -C kernel-src rev-parse HEAD)"
             echo "Toolchain: $TOOLCHAIN_NAME (tarball SHA256 $TOOLCHAIN_SHA256)"
@@ -224,6 +232,8 @@ jobs:
             echo "Droidspaces: v7.6.0 (soporte non-GKI 3.10+); fragmento tools/droidspaces.fragment"
             echo "Droidspaces patch: tools/patches/0001-xt_qtaguid-avoid-dev_get_stats.patch (adaptado a 3.18)"
             echo "Droidspaces patch 02 (cgroup v2 prefix) no aplica: Linux 3.18 solo tiene cgroup v1"
+            echo "Fix RC4: CONFIG_DEVPTS_MULTIPLE_INSTANCES=y evita el panic shmem_free_inode/devpts_del_ref al parar contenedores"
+            echo "Ramdisk TTL RC4: /dev/net/tun (c 10 200) anadido en init.rc (on post-fs-data) y ueventd.rc; boot-stock-original.img permanece intacto"
             echo
             echo "=== Opciones Droidspaces activadas (fragmento) ==="
             cat tools/droidspaces.fragment
@@ -241,7 +251,7 @@ jobs:
       - name: Upload workflow artifact
         uses: actions/upload-artifact@v4
         with:
-          name: pettyl-ttl-rc3
+          name: pettyl-ttl-rc4
           path: release/*
           if-no-files-found: error
           retention-days: 30
@@ -253,11 +263,11 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          TITLE="TTL fix + soporte Droidspaces (RC3) para pettyl"
+          TITLE="TTL fix + soporte Droidspaces (RC4) para pettyl"
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
             gh release upload "$RELEASE_TAG" release/* --clobber
-            gh release edit "$RELEASE_TAG" --title "$TITLE" --notes-file docs/RELEASE_NOTES-TTL-rc3.es.md
+            gh release edit "$RELEASE_TAG" --title "$TITLE" --notes-file docs/RELEASE_NOTES-TTL-rc4.es.md
           else
-            gh release create "$RELEASE_TAG" release/* --target "$GITHUB_SHA" --title "$TITLE" --notes-file docs/RELEASE_NOTES-TTL-rc3.es.md --prerelease
+            gh release create "$RELEASE_TAG" release/* --target "$GITHUB_SHA" --title "$TITLE" --notes-file docs/RELEASE_NOTES-TTL-rc4.es.md --prerelease
           fi
           gh release view "$RELEASE_TAG" --json tagName,isPrerelease,url,assets --jq '{tag: .tagName, prerelease: .isPrerelease, url: .url, assets: [.assets[].name]}'

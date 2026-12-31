@@ -182,6 +182,10 @@ def verify_magisk_ramdisk(ref_bytes, img_bytes, payload, qemu=None, magiskboot=N
     cpio_data = gzip.decompress(ramdisk)
     entries = parse_cpio(cpio_data)
 
+    # Si la imagen TTL de referencia lleva /dev/net/tun, Magisk debe conservarlo.
+    if repack_boot.has_tun_node(ref["ramdisk"]):
+        repack_boot.verify_tun_node(img["ramdisk"])
+
     def req(name):
         if name not in entries:
             raise RuntimeError("Falta %s en el ramdisk" % name)

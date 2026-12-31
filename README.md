@@ -9,7 +9,7 @@ Imágenes `boot` listas para flashear y soporte de kernel para el **Motorola Mot
 
 Este repositorio reúne las imágenes verificadas que añaden al kernel **TTL fix para VirtualAP**, **soporte para Droidspaces v7.6.0** y **Magisk v30.7** integrado, conservando la base del kernel stock y su empaquetado de 16 MiB.
 
-> **Confirmado en un teléfono físico (30/12/2026):** las imágenes arrancan correctamente, el **TTL fix de VirtualAP** funciona mediante `iptables`/`ip6tables` en la tabla `mangle` y **Droidspaces v7.6.0 funciona con contenedores en modo Privilegiado**. La RC3 fue la probada con Droidspaces; las RC1 y RC2 ya habían validado el TTL fix en hardware real.
+> **Estado de pruebas (30/12/2026):** en un teléfono físico las imágenes arrancan, el **TTL fix de VirtualAP** funciona mediante `iptables`/`ip6tables` en la tabla `mangle` y **Droidspaces v7.6.0 funciona con contenedores en modo Privilegiado** (RC1/RC2 validaron el TTL fix; la RC3 validó Droidspaces). La prueba de la RC3 destapó un **kernel panic al detener contenedores** (inodo tmpfs de `/dev/ptmx` sin `CONFIG_DEVPTS_MULTIPLE_INSTANCES`) y la falta de `/dev/net/tun`; **la RC4 corrige ambos** y se publica verificada en CI, pendiente de confirmación en hardware.
 
 ---
 
@@ -18,10 +18,10 @@ Este repositorio reúne las imágenes verificadas que añaden al kernel **TTL fi
 | Función | Estado | Detalle |
 | --- | --- | --- |
 | **TTL fix de VirtualAP** | ✅ Funciona | `CONFIG_NETFILTER_XT_TARGET_HL=y` integrado en el kernel: habilita los targets `TTL` (IPv4) y `HL` (IPv6) en `mangle`, necesarios en Linux 3.18 porque no hay eBPF/TC. |
-| **Droidspaces v7.6.0** | ✅ Funciona (Privilegiado) | Namespaces, cgroups v1, red NAT/bridge/veth/macvlan, OverlayFS, devtmpfs, FUSE, TUN y parche `xt_qtaguid` para evitar panics con interfaces `veth`. |
+| **Droidspaces v7.6.0** | ✅ Funciona (Privilegiado) | Namespaces, cgroups v1, red NAT/bridge/veth/macvlan, OverlayFS, devtmpfs, FUSE, **TUN/TAP con `/dev/net/tun`**, `CONFIG_DEVPTS_MULTIPLE_INSTANCES=y` (fix del panic al parar contenedores) y parche `xt_qtaguid` para evitar panics con interfaces `veth`. 31/36 comprobaciones verdes; las 5 restantes no existen en 3.18. |
 | **Magisk v30.7** | ✅ Integrado | Root preintegrado en el ramdisk de las imágenes `*-magisk30.7.img`; no hay que volver a parchear la boot image desde la app. |
 | **Versión visible en Ajustes** | ✅ Sí | El kernel usa timestamp fijo `Sat Dec 26 12:00:00 UTC 2026` y las versiones `3.18.71-stock-ttl` / `3.18.71-KenKernel`, sin sufijo `+`. |
-| **Base stock conservada** | ✅ Sí | Cabecera, cmdline, ramdisk y DTB/QCDT del stock se conservan byte a byte (salvo los campos que cambian al integrar kernel o Magisk). |
+| **Base stock conservada** | ✅ Sí | Kernel, cmdline y DTB/QCDT del stock se conservan (el kernel se sustituye por el compilado); el ramdisk del stock se conserva y solo añade `/dev/net/tun` en `init.rc`/`ueventd.rc` (y Magisk donde aplica). En la cabecera solo cambian `kernel_size` y `ramdisk_size` (más `id` con Magisk). |
 
 En **Linux 3.18 no existe eBPF/TC**, así que el TTL fix de VirtualAP usa el fallback de `iptables`/`ip6tables` en `mangle`. Si el kernel no trae `CONFIG_NETFILTER_XT_TARGET_HL=y`, ese fallback no puede aplicarse. Aquí va compilado dentro del kernel (`=y`), no como módulo.
 
@@ -29,19 +29,19 @@ En **Linux 3.18 no existe eBPF/TC**, así que el TTL fix de VirtualAP usa el fal
 
 ## Releases disponibles
 
-La release más reciente es **[v1.0.0-ttl-rc3](https://github.com/Moto-E5-Play-GO-pettyl/KenMendez-boot/releases/tag/v1.0.0-ttl-rc3)** (prerelease), con **22 assets** y `SHA256SUMS` para verificar las descargas.
+La release más reciente es **[v1.0.0-ttl-rc4](https://github.com/Moto-E5-Play-GO-pettyl/KenMendez-boot/releases/tag/v1.0.0-ttl-rc4)** (prerelease), con **22 assets** y `SHA256SUMS` para verificar las descargas. Corrige el **kernel panic al detener contenedores** de la RC3 (`CONFIG_DEVPTS_MULTIPLE_INSTANCES=y`) y añade **`/dev/net/tun`** al ramdisk de las imágenes TTL para que **TUN/TAP** funcione.
 
 | Imagen | Kernel | Root | Recomendación |
 | --- | --- | --- | --- |
-| `boot-stock-ttl-magisk30.7.img` | `3.18.71-stock-ttl` + TTL fix + Droidspaces | **Magisk v30.7 integrado** | **Recomendada** para tener TTL fix + root + Droidspaces en una sola imagen. |
-| `boot-kenkernel-ttl-magisk30.7.img` | `3.18.71-KenKernel` v1.0.3 + TTL fix + Droidspaces | **Magisk v30.7 integrado** | Igual que la anterior, con los extras de KenKernel. |
-| `boot-stock-ttl.img` | `3.18.71-stock-ttl` + TTL fix + Droidspaces | No | Si ya tienes root por otro medio. |
-| `boot-kenkernel-ttl.img` | `3.18.71-KenKernel` v1.0.3 + TTL fix + Droidspaces | No | KenKernel sin root integrado. |
+| `boot-stock-ttl-magisk30.7.img` | `3.18.71-stock-ttl` + TTL fix + Droidspaces RC4 | **Magisk v30.7 integrado** | **Recomendada** para tener TTL fix + root + Droidspaces en una sola imagen. |
+| `boot-kenkernel-ttl-magisk30.7.img` | `3.18.71-KenKernel` v1.0.3 + TTL fix + Droidspaces RC4 | **Magisk v30.7 integrado** | Igual que la anterior, con los extras de KenKernel. |
+| `boot-stock-ttl.img` | `3.18.71-stock-ttl` + TTL fix + Droidspaces RC4 | No | Si ya tienes root por otro medio. |
+| `boot-kenkernel-ttl.img` | `3.18.71-KenKernel` v1.0.3 + TTL fix + Droidspaces RC4 | No | KenKernel sin root integrado. |
 | `boot-stock-original.img` | Stock original sin modificar | No | Restauración de emergencia. |
 
-La release incluye además `SHA256SUMS`, los archivos `*.layout.json`, las configuraciones (`stock-original.config`, `stock-ttl.config`, `kenkernel.config`), los diffs de configuración, `build-info.txt`, `droidspaces.fragment`, el parche `xt_qtaguid` y las guías en español.
+La release incluye además `SHA256SUMS`, los archivos `*.layout.json` (con `"ramdisk_tun_node": true` en las cuatro imágenes TTL), las configuraciones (`stock-original.config`, `stock-ttl.config`, `kenkernel.config`), los diffs de configuración, `build-info.txt`, `droidspaces.fragment`, el parche `xt_qtaguid`, `RELEASE_NOTES-TTL-rc4.es.md` y las guías en español.
 
-Las releases históricas `v1.0.0-ttl-rc1` y `v1.0.0-ttl-rc2` se conservan intactas. Todas son **prerelease**: requieren bootloader desbloqueado y conviene guardar una copia de la partición `boot`.
+Las releases históricas `v1.0.0-ttl-rc1`, `v1.0.0-ttl-rc2` y `v1.0.0-ttl-rc3` se conservan intactas. Todas son **prerelease**: requieren bootloader desbloqueado y conviene guardar una copia de la partición `boot`.
 
 ---
 
@@ -94,10 +94,14 @@ adb shell cat /proc/version
 adb shell su -c 'zcat /proc/config.gz | grep CONFIG_NETFILTER_XT_TARGET_HL'
 # CONFIG_NETFILTER_XT_TARGET_HL=y
 
-adb shell su -c 'zcat /proc/config.gz | grep -E "CONFIG_(PID_NS|UTS_NS|IPC_NS|SYSVIPC|USER_NS|VETH|MACVLAN|NF_TABLES|IP6_NF_NAT|OVERLAY_FS|DEVTMPFS|ANDROID_PARANOID_NETWORK)"'
-# Opciones Droidspaces en =y y "# CONFIG_ANDROID_PARANOID_NETWORK is not set"
+adb shell su -c 'zcat /proc/config.gz | grep -E "CONFIG_(DEVPTS_MULTIPLE_INSTANCES|TUN|PID_NS|UTS_NS|IPC_NS|SYSVIPC|USER_NS|VETH|MACVLAN|NF_TABLES|IP6_NF_NAT|OVERLAY_FS|DEVTMPFS|ANDROID_PARANOID_NETWORK)"'
+# Opciones Droidspaces en =y (incluidas DEVPTS_MULTIPLE_INSTANCES y TUN) y "# CONFIG_ANDROID_PARANOID_NETWORK is not set"
+
+adb shell su -c 'ls -lZ /dev/net/tun'
+# Debe existir el nodo crw-rw-rw- /dev/net/tun (TUN/TAP)
 
 adb shell su -c '/data/local/Droidspaces/bin/droidspaces check'
+# 31/36 en verde, incluido TUN/TAP; quedan 5 pendientes inevitables en 3.18
 ```
 
 En **Ajustes → Acerca del teléfono → Versión del kernel** debe aparecer la versión y no «No disponible».
@@ -123,7 +127,7 @@ sha256sum -c SHA256SUMS
 - Repositorio oficial: **[ravindu644/Droidspaces-OSS](https://github.com/ravindu644/Droidspaces-OSS)**
 - Versión recomendada: **v7.6.0** (`Droidspaces-universal-v7.6.0.apk`).
 - Instala la app, concede root en Magisk, pulsa **Get Started → Next → Check Root Access**, deja que instale el backend y el módulo de arranque, y reinicia.
-- Crea el contenedor en modo **Privileged** (por ejemplo Alpine con OpenRC) y usa red **NAT**.
+- Crea el contenedor en modo **Privileged** (por ejemplo Alpine con OpenRC) y usa red **NAT**. En la RC4 puedes **parar y arrancar el contenedor 2–3 veces** para comprobar que ya no aparece el panic de `devpts`/tmpfs de la RC3.
 - Guía detallada en español: **[docs/DROIDSPACES.es.md](docs/DROIDSPACES.es.md)**.
 
 #### Limitaciones esperadas en Linux 3.18
@@ -131,7 +135,7 @@ sha256sum -c SHA256SUMS
 Son limitaciones del kernel 3.18, no fallos de la imagen:
 
 - **Sin `--pids-limit`**: `CONFIG_CGROUP_PIDS` no existe en 3.18.
-- **Sin cgroup v2, sin cgroup namespace y sin nueva API de montaje**: por eso `droidspaces check` muestra en amarillo *Cgroup v2 support*, *Cgroup namespace*, *New mount API* y *Process limit support*. Son opcionales.
+- **Sin cgroup v2, sin cgroup namespace, sin nueva API de montaje ni bind mounts con mapeo de propietario**: por eso `droidspaces check` deja 5 comprobaciones pendientes (*Cgroup v2 support*, *Cgroup namespace*, *New mount API*, *Owner-mapped bind mounts* y *Process limit support*). Son opcionales y no se pueden habilitar en 3.18; el resto (31/36, incluido **TUN/TAP**) queda en verde.
 - **Sin contenedores unprivilegiados**: Droidspaces exige cgroup v2 en el host; en este kernel solo funciona el modo **Privilegiado**.
 - **`systemd` 258 o posterior no arranca** en cgroup v1. Usa **OpenRC** (Alpine, Artix, Gentoo) o `systemd` ≤ 257.
 - **`CONFIG_ANDROID_PARANOID_NETWORK` desactivado**: es necesario para que los servicios de los contenedores tengan red. Esto quita el filtro de sockets por grupos `aid_inet`/`aid_net_raw`/`aid_net_admin`; Android sigue aplicando SELinux, permisos de paquetes y `netd`. Más detalles en **[docs/DROIDSPACES.es.md](docs/DROIDSPACES.es.md)**.
@@ -143,15 +147,16 @@ Son limitaciones del kernel 3.18, no fallos de la imagen:
 | Ruta | Descripción |
 | --- | --- |
 | `boot.img` | `boot.img` stock original de 16 MiB (SHA-256 `a776a545069435fe1564395d643e5a252e4d11c0f40ee2428869b12b39ea182a`). |
-| `.github/workflows/build.yml` | Workflow manual que compila KenKernel y stock+TTL con GCC 4.8, aplica Droidspaces, reempaqueta, integra Magisk y publica la prerelease. |
-| `tools/repack_boot.py` | Inspección, extracción del kernel y reempaquetado verificado de `boot.img`. |
-| `tools/patch_magisk.py` | Integración y verificación de Magisk v30.7 en las imágenes. |
-| `tools/droidspaces.fragment` | Opciones de kernel que necesita Droidspaces en Linux 3.18. |
+| `.github/workflows/build.yml` | Workflow manual que compila KenKernel y stock+TTL con GCC 4.8, aplica Droidspaces, reempaqueta inyectando `/dev/net/tun`, integra Magisk y publica la prerelease. |
+| `tools/repack_boot.py` | Inspección, extracción del kernel, reempaquetado verificado y añadido de `/dev/net/tun` al ramdisk (`--add-tun-node`, `verify-tun`). |
+| `tools/patch_magisk.py` | Integración y verificación de Magisk v30.7 en las imágenes (comprueba también que conserva `/dev/net/tun`). |
+| `tools/droidspaces.fragment` | Opciones de kernel de Droidspaces para Linux 3.18, incluida `CONFIG_DEVPTS_MULTIPLE_INSTANCES=y` (fix del panic de la RC3) y el firewall completo. |
 | `tools/patches/0001-xt_qtaguid-avoid-dev_get_stats.patch` | Adaptación del parche `xt_qtaguid` de Droidspaces a 3.18. |
 | `tools/apply_kconfig_fragment.py`, `tools/check_kernel_config.py`, `tools/check_kernel_version.py` | Fusión y validación de configuración y versión del kernel. |
 | `docs/README-TTL.es.md` | Guía completa: verificación, flasheo, Magisk, Droidspaces y restauración. |
 | `docs/DROIDSPACES.es.md` | Guía práctica de Droidspaces en `pettyl` y limitaciones de 3.18. |
-| `docs/RELEASE_NOTES-TTL-rc3.es.md` | Notas técnicas de la RC3. |
+| `docs/RELEASE_NOTES-TTL-rc4.es.md` | Notas técnicas de la RC4: panic de la RC3, causa raíz, fix `DEVPTS_MULTIPLE_INSTANCES`, `/dev/net/tun` y límites de 3.18. |
+| `docs/RELEASE_NOTES-TTL-rc3.es.md` | Notas técnicas históricas de la RC3. |
 
 ---
 
@@ -166,9 +171,9 @@ Son limitaciones del kernel 3.18, no fallos de la imagen:
 
 ## Compilación reproducible
 
-El workflow `.github/workflows/build.yml` se ejecuta solo de forma manual (`workflow_dispatch`). Compila con **AOSP GCC 4.8 (`arm-eabi-`)** y el timestamp fijo `Sat Dec 26 12:00:00 UTC 2026`, valida la configuración antes y después de compilar, reempaqueta las `boot.img` de 16 MiB con relleno `0xFF`, integra Magisk v30.7 y publica la prerelease con `SHA256SUMS`.
+El workflow `.github/workflows/build.yml` se ejecuta solo de forma manual (`workflow_dispatch`). Compila con **AOSP GCC 4.8 (`arm-eabi-`)** y el timestamp fijo `Sat Dec 26 12:00:00 UTC 2026`, valida la configuración antes y después de compilar (incluida `CONFIG_DEVPTS_MULTIPLE_INSTANCES=y`), reempaqueta las `boot.img` de 16 MiB con relleno `0xFF` inyectando `/dev/net/tun` en el ramdisk TTL, integra Magisk v30.7, verifica las imágenes y publica la prerelease con `SHA256SUMS`.
 
-Las releases ya publicadas (`v1.0.0-ttl-rc1`, `v1.0.0-ttl-rc2`, `v1.0.0-ttl-rc3`) **no se modifican**. El árbol de KenKernel en el tag `v1.0.3-KenKernel` incluye la compatibilidad de CRC para el módulo Wi-Fi stock `wlan`/`pronto_wlan` y los arreglos de F2FS necesarios para compilar y cargar los módulos de Motorola.
+Las releases ya publicadas (`v1.0.0-ttl-rc1`, `v1.0.0-ttl-rc2`, `v1.0.0-ttl-rc3`) **no se modifican**; la RC4 es una release nueva. El árbol de KenKernel en el tag `v1.0.3-KenKernel` incluye la compatibilidad de CRC para el módulo Wi-Fi stock `wlan`/`pronto_wlan` y los arreglos de F2FS necesarios para compilar y cargar los módulos de Motorola.
 
 ---
 

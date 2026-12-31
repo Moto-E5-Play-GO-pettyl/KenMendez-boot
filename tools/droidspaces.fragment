@@ -62,6 +62,7 @@ CONFIG_NF_NAT_IPV6=y
 # (estadisticas de trafico de Android) depende de OWNER desactivado; QTAGUID
 # registra el match "owner" para iptables, por lo que --uid-owner sigue
 # disponible. IP_NF_TARGET_ULOG no existe en 3.18; NFLOG es el reemplazo.
+# CONFIG_NETFILTER_XT_MATCH_OWNER is not set
 CONFIG_NETFILTER_XT_MATCH_COMMENT=y
 CONFIG_NETFILTER_XT_MATCH_STATE=y
 CONFIG_NETFILTER_XT_MATCH_CONNTRACK=y
