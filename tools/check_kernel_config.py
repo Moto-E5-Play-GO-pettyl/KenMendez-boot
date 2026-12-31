@@ -6,7 +6,7 @@ Uso: check_kernel_config.py <config-extraida> <fragmento-droidspaces>
 Verifica:
   1. Cada opcion del fragmento tiene el valor esperado (y / n / m / texto).
   2. Las opciones base de Droidspaces que ya venian activas en la config stock
-     siguen activas.
+     siguen activas, incluida DEVPTS_MULTIPLE_INSTANCES (fix del panic RC4).
   3. Las opciones que necesita el TTL fix y qtaguid siguen activas.
 """
 import pathlib
@@ -32,6 +32,7 @@ BASE_REQUIRED = {
     'CONFIG_CGROUP_CPUACCT': 'y',
     'CONFIG_TMPFS_POSIX_ACL': 'y',
     'CONFIG_TMPFS_XATTR': 'y',
+    'CONFIG_DEVPTS_MULTIPLE_INSTANCES': 'y',
     'CONFIG_FW_LOADER': 'y',
     'CONFIG_FW_LOADER_USER_HELPER': 'y',
     'CONFIG_BRIDGE': 'y',
