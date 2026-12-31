@@ -21,7 +21,7 @@ env:
   MAGISK_VERSION: v30.7
   MAGISK_APK_URL: https://github.com/topjohnwu/Magisk/releases/download/v30.7/Magisk-v30.7.apk
   MAGISK_APK_SHA256: e0d32d2123532860f97123d927b1bb86c4e08e6fd8a48bfc6b5bee0afae9ebd5
-  RELEASE_TAG: v1.0.0-ttl-rc4
+  RELEASE_TAG: v1.0.0-ttl-rc5
 
 jobs:
   build-and-prerelease:
@@ -148,7 +148,7 @@ jobs:
           python3 tools/check_kernel_version.py kernel-src/out-stock/arch/arm/boot/Image 3.18.71-stock-ttl "$KBUILD_BUILD_TIMESTAMP"
           grep -a -q 'gcc version 4.8 (GCC)' kernel-src/out-stock/arch/arm/boot/Image
 
-      - name: Repack boot images preserving stock header, cmdline, DTB and injecting /dev/net/tun
+      - name: Repack boot images preserving stock header, cmdline, DTB and injecting /dev/net/tun symlink
         run: |
           set -euo pipefail
           python3 tools/repack_boot.py repack boot.img artifacts/kenkernel-zImage artifacts/boot-kenkernel-ttl.img --add-tun-node
@@ -203,7 +203,7 @@ jobs:
           cp artifacts/kenkernel.config release/kenkernel.config
           cp docs/README-TTL.es.md release/README-TTL.es.md
           cp docs/DROIDSPACES.es.md release/DROIDSPACES.es.md
-          cp docs/RELEASE_NOTES-TTL-rc4.es.md release/RELEASE_NOTES-TTL-rc4.es.md
+          cp docs/RELEASE_NOTES-TTL-rc5.es.md release/RELEASE_NOTES-TTL-rc5.es.md
           cp tools/droidspaces.fragment release/droidspaces.fragment
           cp tools/patches/0001-xt_qtaguid-avoid-dev_get_stats.patch release/0001-xt_qtaguid-avoid-dev_get_stats.patch
           set +e
@@ -233,7 +233,8 @@ jobs:
             echo "Droidspaces patch: tools/patches/0001-xt_qtaguid-avoid-dev_get_stats.patch (adaptado a 3.18)"
             echo "Droidspaces patch 02 (cgroup v2 prefix) no aplica: Linux 3.18 solo tiene cgroup v1"
             echo "Fix RC4: CONFIG_DEVPTS_MULTIPLE_INSTANCES=y evita el panic shmem_free_inode/devpts_del_ref al parar contenedores"
-            echo "Ramdisk TTL RC4: /dev/net/tun (c 10 200) anadido en init.rc (on post-fs-data) y ueventd.rc; boot-stock-original.img permanece intacto"
+            echo "Fix RC5: /dev/net/tun es un symlink a ../tun en init.rc (on post-fs-data); ueventd crea /dev/tun (10:200) con su regla stock"
+            echo "La RC4 usaba mknod en init.rc, que init de Android no soporta; boot-stock-original.img permanece intacto"
             echo
             echo "=== Opciones Droidspaces activadas (fragmento) ==="
             cat tools/droidspaces.fragment
@@ -251,7 +252,7 @@ jobs:
       - name: Upload workflow artifact
         uses: actions/upload-artifact@v4
         with:
-          name: pettyl-ttl-rc4
+          name: pettyl-ttl-rc5
           path: release/*
           if-no-files-found: error
           retention-days: 30
@@ -263,11 +264,11 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          TITLE="TTL fix + soporte Droidspaces (RC4) para pettyl"
+          TITLE="TTL fix + soporte Droidspaces (RC5) para pettyl"
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
             gh release upload "$RELEASE_TAG" release/* --clobber
-            gh release edit "$RELEASE_TAG" --title "$TITLE" --notes-file docs/RELEASE_NOTES-TTL-rc4.es.md
+            gh release edit "$RELEASE_TAG" --title "$TITLE" --notes-file docs/RELEASE_NOTES-TTL-rc5.es.md
           else
-            gh release create "$RELEASE_TAG" release/* --target "$GITHUB_SHA" --title "$TITLE" --notes-file docs/RELEASE_NOTES-TTL-rc4.es.md --prerelease
+            gh release create "$RELEASE_TAG" release/* --target "$GITHUB_SHA" --title "$TITLE" --notes-file docs/RELEASE_NOTES-TTL-rc5.es.md --prerelease
           fi
           gh release view "$RELEASE_TAG" --json tagName,isPrerelease,url,assets --jq '{tag: .tagName, prerelease: .isPrerelease, url: .url, assets: [.assets[].name]}'

@@ -11,9 +11,11 @@ Formato stock de Motorola Moto E5 Play Go (pettyl, Android 8.1):
 
 El reempaquetado conserva la cabecera stock (solo cambia kernel_size y, cuando
 se inyecta el nodo TUN, ramdisk_size), la cmdline, el DTB y el ramdisk; con
---add-tun-node anade /dev/net/tun al ramdisk de las imagenes TTL (init.rc y
-ueventd.rc). Sustituye unicamente el kernel y rellena el resto con 0xFF (sin la
-firma Motorola original, invalida al cambiar el kernel).
+--add-tun-node anade a init.rc el bloque canonico de AOSP que crea /dev/net/tun
+como symlink a /dev/tun (el dispositivo real que registra el driver tun). No usa
+mknod porque init de Android no tiene ese builtin. Sustituye unicamente el kernel
+y rellena el resto con 0xFF (sin la firma Motorola original, invalida al cambiar
+el kernel).
 """
 
 import argparse
@@ -29,22 +31,20 @@ HDR = struct.Struct("<10I")  # offsets 8..48: kernel/ramdisk/second/tags/page/dt
 CPIO_MAGIC = b"070701"
 CPIO_HDR_LEN = 110
 
-# Bloque anadido al final de init.rc. El nodo se crea en post-fs-data, cuando
-# /dev ya esta montado y la politica SELinux esta disponible. restorecon usa
-# file_contexts de la ROM; 0666 permite abrir TUN dentro de los contenedores.
+# Bloque anadido al final de init.rc, equivalente al de AOSP: ueventd crea el
+# dispositivo real /dev/tun (misc net/tun, 10:200) con la regla stock
+# "/dev/tun 0660 system vpn"; init crea /dev/net/tun como symlink a ../tun.
+# mknod no es un builtin valido de init en Android 8.1/10, por eso la RC4 no
+# creaba el nodo. En post-fs-data /dev ya esta montado y /dev/net se puede crear.
 TUN_INIT_BLOCK = (
-    "# RC4: /dev/net/tun para Droidspaces (TUN/TAP) y VPNs\n"
+    "# RC5: /dev/net/tun como symlink a /dev/tun para Droidspaces (TUN/TAP) y VPNs\n"
     "on post-fs-data\n"
     "    mkdir /dev/net 0755 root root\n"
-    "    mknod /dev/net/tun c 10 200\n"
-    "    chmod 0666 /dev/net/tun\n"
-    "    chown root root /dev/net/tun\n"
-    "    restorecon /dev/net/tun\n"
+    "    symlink ../tun /dev/net/tun\n"
 ).encode("ascii")
 TUN_UEVENTD_ANCHOR = ("%-26s%-7s%-11s%s\n" % (
     "/dev/tun", "0660", "system", "vpn")).encode("ascii")
-TUN_UEVENTD_RULE = ("%-26s%-7s%-11s%s\n" % (
-    "/dev/net/tun", "0666", "root", "root")).encode("ascii")
+TUN_BAD_MKNOD = b"mknod /dev/net/tun c 10 200"
 
 
 def align_up(value, page):
@@ -180,10 +180,12 @@ def verify_tun_node(ramdisk):
     ueventd_data = cpio_entry(entries, "ueventd.rc")["data"]
     if TUN_INIT_BLOCK not in init_data:
         raise ValueError("init.rc no contiene el bloque de /dev/net/tun")
-    if TUN_UEVENTD_RULE not in ueventd_data:
-        raise ValueError("ueventd.rc no contiene la regla de /dev/net/tun")
-    if b"mknod /dev/net/tun c 10 200" not in init_data:
-        raise ValueError("init.rc no crea /dev/net/tun c 10 200")
+    if b"symlink ../tun /dev/net/tun" not in init_data:
+        raise ValueError("init.rc no enlaza /dev/net/tun con /dev/tun")
+    if TUN_BAD_MKNOD in init_data:
+        raise ValueError("init.rc conserva el mknod no soportado por init")
+    if TUN_UEVENTD_ANCHOR not in ueventd_data:
+        raise ValueError("ueventd.rc no contiene la regla stock /dev/tun")
 
 
 def has_tun_node(ramdisk):
@@ -195,7 +197,7 @@ def has_tun_node(ramdisk):
 
 
 def inject_tun_node(ramdisk):
-    """Anade /dev/net/tun a init.rc y ueventd.rc del ramdisk gzip/cpio."""
+    """Anade /dev/net/tun como symlink a /dev/tun en init.rc del ramdisk gzip/cpio."""
     if ramdisk[:2] != b"\x1f\x8b":
         raise ValueError("el ramdisk no es gzip")
     cpio_data = gzip.decompress(ramdisk)
@@ -203,23 +205,14 @@ def inject_tun_node(ramdisk):
     init_entry = cpio_entry(entries, "init.rc")
     ueventd_entry = cpio_entry(entries, "ueventd.rc")
     init_data = init_entry["data"]
-    ueventd_data = ueventd_entry["data"]
-    init_present = b"/dev/net/tun" in init_data
-    ueventd_present = b"/dev/net/tun" in ueventd_data
-    if init_present or ueventd_present:
-        if not (init_present and ueventd_present):
-            raise ValueError("estado parcial de /dev/net/tun en el ramdisk")
+    if TUN_UEVENTD_ANCHOR not in ueventd_entry["data"]:
+        raise ValueError("no se encontro la regla stock /dev/tun en ueventd.rc")
+    if b"/dev/net/tun" in init_data:
         verify_tun_node(ramdisk)
         return ramdisk
 
     init_entry["data"] = init_data.rstrip(b"\n") + b"\n\n" + TUN_INIT_BLOCK
     init_entry["modified"] = True
-    if TUN_UEVENTD_ANCHOR not in ueventd_data:
-        raise ValueError("no se encontro la regla /dev/tun en ueventd.rc")
-    ueventd_entry["data"] = ueventd_data.replace(
-        TUN_UEVENTD_ANCHOR, TUN_UEVENTD_ANCHOR + TUN_UEVENTD_RULE, 1
-    )
-    ueventd_entry["modified"] = True
 
     new_cpio = serialize_cpio(entries, trailing)
     new_entries, new_trailing = parse_cpio(new_cpio)
@@ -353,7 +346,7 @@ def cmd_repack(args):
     print("  kernel: %d bytes sha256 %s" % (len(kernel), sha256(kernel)))
     print("  ramdisk: %d bytes sha256 %s (%s)" %
           (new["ramdisk_size"], sha256(new["ramdisk"]),
-           "con /dev/net/tun verificado" if args.add_tun_node else "identico al stock"))
+           "con /dev/net/tun (symlink a /dev/tun) verificado" if args.add_tun_node else "identico al stock"))
     print("  dt: %d bytes sha256 %s (identico al stock)" %
           (new["dt_size"], sha256(new["dt"])))
     print("  cmdline: %s" % new["cmdline"])
@@ -369,7 +362,7 @@ def cmd_verify_tun(args):
         print("OK: /dev/net/tun ausente en %s (stock original)" % args.image)
         return
     verify_tun_node(info["ramdisk"])
-    print("OK: /dev/net/tun presente y verificado en %s" % args.image)
+    print("OK: /dev/net/tun (symlink a /dev/tun) presente y verificado en %s" % args.image)
 
 
 def main():
@@ -394,7 +387,7 @@ def main():
     p.add_argument("--fill-ff", action=argparse.BooleanOptionalAction, default=True,
                    help="rellenar el area final con 0xFF (por defecto) o 0x00")
     p.add_argument("--add-tun-node", action="store_true",
-                   help="anade /dev/net/tun (c 10 200) a init.rc y ueventd.rc del ramdisk")
+                   help="anade /dev/net/tun como symlink a /dev/tun en init.rc del ramdisk")
     p.set_defaults(func=cmd_repack)
 
     p = sub.add_parser("verify-tun",

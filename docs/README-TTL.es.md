@@ -1,32 +1,41 @@
-# TTL fix + soporte Droidspaces para Motorola Moto E5 Play Go (`pettyl` / `XT1920-19`) — RC4
+# TTL fix + soporte Droidspaces para Motorola Moto E5 Play Go (`pettyl` / `XT1920-19`) — RC5
 
-Release **preliminar (RC4)** con imágenes `boot` de 16 MiB para el kernel Linux 3.18.71 (ARM 32-bit, Android 10 / LineageOS 17.1):
+Release **preliminar (RC5)** con imágenes `boot` de 16 MiB para el kernel Linux 3.18.71 (ARM 32-bit, Android 10 / LineageOS 17.1):
 
 | Imagen | Kernel incluido | Root | Uso recomendado |
 | --- | --- | --- | --- |
-| `boot-stock-ttl.img` | `3.18.71-stock-ttl` (config stock + `HL=y` + opciones Droidspaces RC4 + `/dev/net/tun`) | No | Cambio mínimo sobre el kernel stock; ideal si ya tienes root por otro medio |
-| `boot-stock-ttl-magisk30.7.img` | `3.18.71-stock-ttl` (con opciones Droidspaces RC4 + `/dev/net/tun`) | **Sí, Magisk v30.7 integrado** | **Recomendada** para TTL fix + root + Droidspaces en una sola imagen |
-| `boot-kenkernel-ttl-magisk30.7.img` | `3.18.71-KenKernel` (KenKernel v1.0.3 + `HL=y` + opciones Droidspaces RC4 + `/dev/net/tun`) | **Sí, Magisk v30.7 integrado** | TTL fix + root + Droidspaces + extras de KenKernel |
-| `boot-kenkernel-ttl.img` | `3.18.71-KenKernel` (con opciones Droidspaces RC4 + `/dev/net/tun`) | No | Kernel personalizado completo sin root integrado |
+| `boot-stock-ttl.img` | `3.18.71-stock-ttl` (config stock + `HL=y` + opciones Droidspaces RC5 + symlink `/dev/net/tun`) | No | Cambio mínimo sobre el kernel stock; ideal si ya tienes root por otro medio |
+| `boot-stock-ttl-magisk30.7.img` | `3.18.71-stock-ttl` (con opciones Droidspaces RC5 + symlink `/dev/net/tun`) | **Sí, Magisk v30.7 integrado** | **Recomendada** para TTL fix + root + Droidspaces en una sola imagen |
+| `boot-kenkernel-ttl-magisk30.7.img` | `3.18.71-KenKernel` (KenKernel v1.0.3 + `HL=y` + opciones Droidspaces RC5 + symlink `/dev/net/tun`) | **Sí, Magisk v30.7 integrado** | TTL fix + root + Droidspaces + extras de KenKernel |
+| `boot-kenkernel-ttl.img` | `3.18.71-KenKernel` (con opciones Droidspaces RC5 + symlink `/dev/net/tun`) | No | Kernel personalizado completo sin root integrado |
 | `boot-stock-original.img` | Stock original sin modificar | No | Restauración de emergencia |
 
 > **Estado de pruebas**
-> - La **RC3** fue flasheada y probada en un **Motorola Moto E5 Play Go físico** el 30/12/2026: el kernel arranca correctamente y **Droidspaces v7.6.0 funciona con contenedores en modo Privilegiado**. Esa prueba también destapó dos problemas que corrige la RC4: un **kernel panic al detener el contenedor** y la falta de `/dev/net/tun` para TUN/TAP.
-> - La **RC4** corrige ambos fallos y está compilada y verificada en CI; queda pendiente de confirmación en el teléfono físico. El **TTL fix de VirtualAP** ya quedó validado en hardware real con las RC1 y RC2, y sigue integrado con `CONFIG_NETFILTER_XT_TARGET_HL=y`.
+> - La **RC3** fue flasheada y probada en un **Motorola Moto E5 Play Go físico** el 30/12/2026: el kernel arranca correctamente y **Droidspaces v7.6.0 funciona con contenedores en modo Privilegiado**. Esa prueba también destapó dos problemas: un **kernel panic al detener el contenedor** y la falta de `/dev/net/tun` para TUN/TAP.
+> - La **RC4** corrigió el panic (`CONFIG_DEVPTS_MULTIPLE_INSTANCES=y`); el usuario confirmó en el teléfono físico que **ya puede detener contenedores sin reinicio**. Sin embargo, `droidspaces check` con la RC4 dio **30/36 en verde** y seguía marcando **TUN/TAP ✗**: el bloque de la RC4 usaba `mknod`, que no es un builtin válido de `init` en Android, así que `/dev/net/tun` no se creaba.
+> - La **RC5** corrige TUN/TAP con el symlink canónico de AOSP (`mkdir /dev/net` y `symlink ../tun /dev/net/tun`), sin tocar el kernel ni la configuración; está compilada y verificada en CI y queda pendiente de confirmar TUN/TAP en el teléfono físico. El **TTL fix de VirtualAP** ya quedó validado en hardware real con las RC1 y RC2, y sigue integrado con `CONFIG_NETFILTER_XT_TARGET_HL=y`.
 > - Requieren **bootloader desbloqueado** (para flashear un kernel sin firma de Motorola). El desbloqueo borra los datos del teléfono.
 > - Flashear un kernel personalizado o una imagen con Magisk puede causar **bootloop** o romper componentes del fabricante (Wi-Fi, cámara, etc.). Conserva `boot-stock-original.img` y una copia de tu partición `boot` antes de flashear.
 > - La ROM, los datos de usuario y la partición `system` no se tocan; solo se reemplaza la partición `boot`.
-> - La RC4 mantiene `CONFIG_ANDROID_PARANOID_NETWORK` desactivado siguiendo la guía de Droidspaces; lee la nota de seguridad en `RELEASE_NOTES-TTL-rc4.es.md` y en `DROIDSPACES.es.md`.
+> - La RC5 mantiene `CONFIG_ANDROID_PARANOID_NETWORK` desactivado siguiendo la guía de Droidspaces; lee la nota de seguridad en `RELEASE_NOTES-TTL-rc5.es.md` y en `DROIDSPACES.es.md`.
 
-## Novedades de la RC4
+## Novedades de la RC5
 
-- **Fix del kernel panic al detener contenedores**: la RC3 no tenía `CONFIG_DEVPTS_MULTIPLE_INSTANCES`; en 3.18 eso hacía que `devpts` ignorara `newinstance`, no existiera `/dev/pts/ptmx` y Droidspaces creara `/dev/ptmx` como inodo del tmpfs `/dev`. Al parar el contenedor se liberaba el tmpfs con el inodo aún retenido y terminaba en `shmem_free_inode` ← `devpts_del_ref` ← `release_tty` ← `tty_release`. La RC4 activa `CONFIG_DEVPTS_MULTIPLE_INSTANCES=y` en ambos kernels; la causa raíz y la traza completas están en [`RELEASE_NOTES-TTL-rc4.es.md`](RELEASE_NOTES-TTL-rc4.es.md).
-- **TUN/TAP operativo (`/dev/net/tun`)**: el kernel ya tenía `CONFIG_TUN=y` desde la RC3, pero faltaba el nodo. `tools/repack_boot.py --add-tun-node` añade a `init.rc` un bloque `on post-fs-data` que crea `/dev/net/tun` (`c 10 200`, `0666`, `restorecon`) y añade la regla en `ueventd.rc`. Está en las cuatro imágenes TTL (con y sin Magisk); `boot-stock-original.img` sigue intacto.
+- **TUN/TAP corregido (`/dev/net/tun`)**: la RC4 intentó crear el nodo con `mknod /dev/net/tun c 10 200` en `init.rc`, pero `mknod` no es un builtin válido de `init` en Android 8.1/10 y la línea se ignoraba; además, ueventd crea el dispositivo real como `/dev/tun` (`10:200`, regla stock `/dev/tun 0660 system vpn`). La RC5 añade a `init.rc` el bloque canónico de AOSP:
+
+  ```text
+  on post-fs-data
+      mkdir /dev/net 0755 root root
+      symlink ../tun /dev/net/tun
+  ```
+
+  Ya no usa `mknod` ni añade una regla ociosa a `ueventd.rc`; `ueventd.rc` queda igual que en el stock. Está en las cuatro imágenes TTL (con y sin Magisk); `boot-stock-original.img` sigue intacto. `verify-tun` comprueba el symlink y rechaza el antiguo `mknod`.
+- **Fix del kernel panic al detener contenedores (introducido en la RC4 y confirmado en hardware)**: la RC3 no tenía `CONFIG_DEVPTS_MULTIPLE_INSTANCES`; en 3.18 eso hacía que `devpts` ignorara `newinstance`, no existiera `/dev/pts/ptmx` y Droidspaces creara `/dev/ptmx` como inodo del tmpfs `/dev`. Al parar el contenedor se liberaba el tmpfs con el inodo aún retenido y terminaba en `shmem_free_inode` ← `devpts_del_ref` ← `release_tty` ← `tty_release`. La RC4 activó `CONFIG_DEVPTS_MULTIPLE_INSTANCES=y` en ambos kernels y el usuario confirmó en el teléfono que ya puede detener contenedores sin reinicio; la causa raíz y la traza completas están en [`RELEASE_NOTES-TTL-rc4.es.md`](RELEASE_NOTES-TTL-rc4.es.md).
 - **Configuración de Droidspaces completa para 3.18**: además de `DEVPTS_MULTIPLE_INSTANCES=y`, se añaden todas las opciones de firewall UFW/Fail2Ban que existen en 3.18 (matches `COMMENT`, `STATE`, `CONNTRACK`, `MULTIPORT`, `HL`, `RECENT`, `LIMIT`, `HASHLIMIT`, `PKTTYPE`, `MARK`, `TARGET_MARK`, targets `REJECT` IPv4/IPv6, `LOG`, `NFLOG`, `IP_SET` con `hash:ip` y `hash:net`, `NETFILTER_XT_SET`, `NETFILTER_NETLINK_QUEUE` y `NETFILTER_NETLINK_LOG`) y se fija explícitamente `# CONFIG_NETFILTER_XT_MATCH_OWNER is not set` por el conflicto con `QTAGUID`.
-- **Resultado de `droidspaces check`**: 31 de 36 comprobaciones en verde (incluido **TUN/TAP** y los 10 `[MUST HAVE]`); quedan 5 pendientes inevitables en 3.18: **Cgroup v2 support**, **Cgroup namespace**, **New mount API**, **Owner-mapped bind mounts** y **Process limit support**.
-- **Se mantiene todo lo de la RC3**: TTL fix de VirtualAP (`CONFIG_NETFILTER_XT_TARGET_HL=y`), versión del kernel visible en Ajustes, sin sufijo `+`, parche `xt_qtaguid` adaptado a 3.18, `CONFIG_ANDROID_PARANOID_NETWORK` desactivado y Magisk v30.7 integrado en las imágenes `*-magisk30.7.img`.
+- **Resultado de `droidspaces check`**: la RC5 debe dar **31 de 36 comprobaciones en verde** (incluido **TUN/TAP** y los 10 `[MUST HAVE]`); quedan 5 pendientes inevitables en 3.18: **Cgroup v2 support**, **Cgroup namespace**, **New mount API**, **Owner-mapped bind mounts** y **Process limit support**. La RC4 dio 30/36 en el teléfono físico, con TUN/TAP en rojo; la RC5 corrige esa única diferencia.
+- **Se mantiene todo lo de la RC4/RC3**: TTL fix de VirtualAP (`CONFIG_NETFILTER_XT_TARGET_HL=y`), versión del kernel visible en Ajustes, sin sufijo `+`, parche `xt_qtaguid` adaptado a 3.18, `CONFIG_ANDROID_PARANOID_NETWORK` desactivado y Magisk v30.7 integrado en las imágenes `*-magisk30.7.img`.
 
-Guía práctica de Droidspaces en este teléfono: [`DROIDSPACES.es.md`](DROIDSPACES.es.md). Detalles completos de la release: [`RELEASE_NOTES-TTL-rc4.es.md`](RELEASE_NOTES-TTL-rc4.es.md).
+Guía práctica de Droidspaces en este teléfono: [`DROIDSPACES.es.md`](DROIDSPACES.es.md). Detalles completos de la release: [`RELEASE_NOTES-TTL-rc5.es.md`](RELEASE_NOTES-TTL-rc5.es.md).
 
 ## Cambios de la RC3 (histórico)
 
@@ -46,7 +55,7 @@ Guía práctica de Droidspaces en este teléfono: [`DROIDSPACES.es.md`](DROIDSPA
 Todas las imágenes se empaquetaron a partir del `boot.img` stock de `pettyl` (`SHA256 a776a545069435fe1564395d643e5a252e4d11c0f40ee2428869b12b39ea182a`):
 
 - **Kernel, cmdline y DTB (QCDT) del stock se conservan** en las imágenes TTL sin Magisk (el kernel se sustituye por el `zImage` compilado). En la cabecera cambian `kernel_size` y `ramdisk_size`.
-- **El ramdisk de las imágenes TTL parte del stock** y solo añade `/dev/net/tun`: un bloque `on post-fs-data` en `init.rc` (`mkdir /dev/net`, `mknod /dev/net/tun c 10 200`, `chmod 0666`, `chown root root`, `restorecon`) y la regla `/dev/net/tun 0666 root root` en `ueventd.rc`, conservando la regla `/dev/tun` existente.
+- **El ramdisk de las imágenes TTL parte del stock** y solo añade el symlink `/dev/net/tun`: un bloque `on post-fs-data` en `init.rc` (`mkdir /dev/net 0755 root root` y `symlink ../tun /dev/net/tun`), mientras que `ueventd.rc` conserva sin cambios la regla stock `/dev/tun 0660 system vpn`. No se usa `mknod` porque `init` no lo soporta.
 - En las imágenes con Magisk, Magisk v30.7 modifica el ramdisk (manteniendo `/dev/net/tun`) y actualiza en la cabecera `ramdisk_size` y el `id` (checksum); kernel, cmdline, direcciones y DTB/QCDT quedan idénticos a las imágenes TTL de referencia.
 - El kernel se sustituye por el `zImage` compilado con **AOSP GCC 4.8 (`arm-eabi-`)**, el mismo compilador del kernel stock.
 - El área final de firma Motorola del stock (inválida al cambiar el kernel/ramdisk) se reemplaza por relleno `0xFF` hasta los mismos 16 MiB de la partición.
@@ -167,11 +176,12 @@ adb shell su -c 'zcat /proc/config.gz | grep -E "CONFIG_(DEVPTS_MULTIPLE_INSTANC
 # Deben verse las opciones Droidspaces en =y (incluidas DEVPTS_MULTIPLE_INSTANCES y TUN)
 # y "# CONFIG_ANDROID_PARANOID_NETWORK is not set"
 
-adb shell su -c 'ls -lZ /dev/net/tun'
-# Debe existir el nodo crw-rw-rw- /dev/net/tun
+adb shell su -c 'ls -lZ /dev/net/tun /dev/tun'
+# /dev/net/tun debe ser un symlink a ../tun
+# /dev/tun debe ser el dispositivo de caracteres 10, 200 creado por ueventd
 
 adb shell su -c '/data/local/Droidspaces/bin/droidspaces check'
-# 31/36 en verde (TUN/TAP incluido); quedan 5 pendientes inevitables en 3.18
+# 31/36 en verde esperados en la RC5 (TUN/TAP incluido); quedan 5 pendientes inevitables en 3.18
 ```
 
 En Ajustes → Acerca del teléfono → Versión del kernel debe aparecer la versión (`3.18.71-stock-ttl` o `3.18.71-KenKernel`) en lugar de "No disponible".
@@ -183,7 +193,7 @@ adb shell su -c id
 # uid=0(root) ... si Magisk concede root
 ```
 
-Para confirmar el fix del panic de la RC3, arranca un contenedor de Droidspaces y **detenlo 2 o 3 veces**. Después comprueba que no hay rastros del fallo:
+Para confirmar el fix del panic de la RC3 (ya validado en hardware con la RC4), arranca un contenedor de Droidspaces y **detenlo 2 o 3 veces**. Después comprueba que no hay rastros del fallo:
 
 ```sh
 adb shell su -c 'dmesg | grep -E "Busy inodes|shmem_free_inode|devpts_del_ref|Kernel panic"'
@@ -202,7 +212,7 @@ adb shell su -c 'dmesg | grep -E "Busy inodes|shmem_free_inode|devpts_del_ref|Ke
 - `build-info.txt`
 - `README-TTL.es.md` (esta guía)
 - `DROIDSPACES.es.md` (guía de Droidspaces para este kernel)
-- `RELEASE_NOTES-TTL-rc4.es.md` (notas de la RC4: panic, causa raíz, fix y `/dev/net/tun`)
+- `RELEASE_NOTES-TTL-rc5.es.md` (notas de la RC5: corrección de TUN/TAP con symlink, causa del fallo de la RC4 y límites de 3.18)
 - `droidspaces.fragment`, `0001-xt_qtaguid-avoid-dev_get_stats.patch`
 
 ## Compilación reproducible
@@ -213,4 +223,4 @@ El workflow `.github/workflows/build.yml` (disparo manual con `workflow_dispatch
 2. Aplica el parche `xt_qtaguid` adaptado a 3.18.
 3. Genera las defconfigs de `stock-ttl` y `KenKernel`, fusiona `tools/droidspaces.fragment` (incluida `CONFIG_DEVPTS_MULTIPLE_INSTANCES=y`) y valida la configuración resuelta por Kconfig antes de compilar con `tools/check_kernel_config.py`.
 4. Compila ambos kernels con AOSP GCC 4.8 y el timestamp `Sat Dec 26 12:00:00 UTC 2026`, y vuelve a validar la configuración extraída del `zImage`.
-5. Reempaqueta las `boot.img` inyectando `/dev/net/tun` en el ramdisk TTL (`--add-tun-node`), verifica el nodo con `verify-tun`, integra Magisk v30.7, verifica las imágenes (incluido que Magisk conserva `/dev/net/tun`), publica la prerelease y sube los assets con `SHA256SUMS`.
+5. Reempaqueta las `boot.img` inyectando el symlink `/dev/net/tun` en el ramdisk TTL (`--add-tun-node`), verifica el symlink con `verify-tun` (y rechaza `mknod`), integra Magisk v30.7, verifica las imágenes (incluido que Magisk conserva el symlink), publica la prerelease y sube los assets con `SHA256SUMS`.
